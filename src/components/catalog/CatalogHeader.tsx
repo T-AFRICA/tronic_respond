@@ -59,7 +59,7 @@ export function CatalogHeader({
   const waNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
 
   const navLink =
-    "inline-flex items-center gap-1.5 text-xs font-medium rounded-full px-3 py-2 border border-white/25 text-white/95 hover:bg-white/10 hover:border-white/50 transition-colors";
+    "inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-2 text-white/90 hover:text-white hover:bg-white/10 transition-colors";
 
   return (
     <header className="sticky top-0 z-10">
@@ -69,11 +69,13 @@ export function CatalogHeader({
             href={`/catalog${catalogQuery(lang, token)}`}
             className="min-w-0 flex items-center gap-2.5"
           >
-            <span className="bg-white rounded-lg px-2.5 py-2 inline-flex items-center shrink-0 shadow-sm">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/tronic-logo.webp" alt="TRONIC" className="h-4 w-auto" />
-            </span>
-            <span className="text-[10px] uppercase tracking-widest text-white/75 leading-tight hidden md:block truncate max-w-40">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/tronic-logo-white.webp"
+              alt="TRONIC"
+              className="h-6 w-auto shrink-0"
+            />
+            <span className="text-[10px] uppercase tracking-widest text-white/75 leading-tight hidden md:block truncate max-w-40 border-l border-white/30 pl-2.5">
               {dict.tagline}
             </span>
           </Link>
@@ -81,7 +83,7 @@ export function CatalogHeader({
           <nav className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Link
               href={`/catalog/offers${catalogQuery(lang, token)}`}
-              className="inline-flex items-center gap-1.5 text-xs font-bold bg-white text-tronic-red rounded-full px-3 py-2 shadow-sm hover:shadow hover:bg-white/95 transition-shadow"
+              className={navLink}
             >
               <TagIcon />
               <span className="hidden sm:inline">{dict.all_offers}</span>

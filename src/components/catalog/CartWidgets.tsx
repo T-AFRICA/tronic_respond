@@ -28,7 +28,7 @@ export function CartBadge({
   return (
     <Link
       href={href}
-      className="relative inline-flex items-center gap-1.5 text-xs font-bold bg-charcoal text-white rounded-full pl-3 pr-3.5 py-2 shadow-sm hover:bg-black transition-colors"
+      className="relative inline-flex items-center gap-1.5 text-xs font-semibold text-white/90 hover:text-white hover:bg-white/10 rounded-full px-2.5 py-2 transition-colors"
       title={label}
     >
       <svg
