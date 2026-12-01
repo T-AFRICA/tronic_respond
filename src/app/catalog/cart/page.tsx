@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { ArrowLeft, MessageCircle } from "lucide-react";
 import { getLang, t } from "@/lib/catalog/i18n";
 import {
   CatalogHeader,
@@ -46,8 +48,19 @@ export default async function CatalogCartPage({
   return (
     <>
       <CatalogHeader lang={lang} dict={dict} token={token} />
-      <main className="max-w-2xl mx-auto px-4 py-4 space-y-4">
-        <h1 className="text-lg font-bold">{dict.cart_title}</h1>
+      <main className="max-w-5xl mx-auto px-4 py-6 space-y-5">
+        <div>
+          <Link
+            href={`/catalog${catalogQuery(lang, token)}`}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-charcoal-light hover:text-tronic-red transition-colors"
+          >
+            <ArrowLeft size={14} />
+            {dict.back_to_catalog}
+          </Link>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight text-charcoal">
+            {dict.cart_title}
+          </h1>
+        </div>
         <CartView
           dict={dict}
           catalogHref={`/catalog${catalogQuery(lang, token)}`}
@@ -55,14 +68,15 @@ export default async function CatalogCartPage({
           initial={initial}
         />
         {process.env.NEXT_PUBLIC_WHATSAPP_NUMBER && (
-          <p className="text-center">
+          <p className="text-center pt-2 pb-4">
             <a
               href={`https://wa.me/${process.env.NEXT_PUBLIC_WHATSAPP_NUMBER}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-sm text-green-700 font-semibold hover:underline"
+              className="inline-flex items-center gap-2 rounded-full border border-green-200 bg-white px-4 py-2 text-sm font-semibold text-green-700 hover:bg-green-50 transition-colors"
             >
-              {dict.talk_to_sales} →
+              <MessageCircle size={15} />
+              {dict.talk_to_sales}
             </a>
           </p>
         )}
