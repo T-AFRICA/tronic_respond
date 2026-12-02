@@ -8,8 +8,9 @@ import {
   createSupabaseAdminClient,
 } from "@/lib/supabase/server";
 import {
-  sendTextMessage,
-  sendImageMessage,
+  sendTextMessage as sendText,
+  sendImageMessage as sendImage,
+  pickReplyChannel,
 } from "@/integrations/respondio/client";
 import { signCatalogToken } from "@/lib/catalog/links";
 import { respondIoConfig } from "@/lib/config";
@@ -151,6 +152,12 @@ export async function shareProducts(payload: unknown) {
   const sentMessageIds: string[] = [];
 
   try {
+    const { channelId } = await pickReplyChannel(contactId);
+    const sendTextMessage = (id: string, text: string) =>
+      sendText(id, text, channelId);
+    const sendImageMessage = (id: string, url: string) =>
+      sendImage(id, url, channelId);
+
     if (share_kind === "catalog_link") {
       const base = process.env.NEXT_PUBLIC_APP_URL ?? "";
       const skus = products.map((p) => p.sku).join(",");

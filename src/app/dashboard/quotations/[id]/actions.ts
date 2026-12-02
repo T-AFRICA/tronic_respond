@@ -20,6 +20,8 @@ import {
   sendDocumentMessage,
   sendTextMessage,
   getMessageStatus,
+  pickReplyChannel,
+  RespondIoError,
 } from "@/integrations/respondio/client";
 import type { QuotationStatus } from "@/lib/types";
 import { respondIoConfig } from "@/lib/config";
@@ -408,15 +410,57 @@ export async function sendQuotation(quotationId: string) {
     redirect(`/dashboard/quotations/${quotationId}?error=sign`);
   }
 
+  const logFailure = async (reason: string, messageId?: number) => {
+    await admin.from("message_logs").insert({
+      customer_id: customer.id,
+      respondio_contact_id: customer.respondio_contact_id,
+      respondio_message_id: messageId ? String(messageId) : null,
+      direction: "outbound",
+      kind: "document",
+      status: "failed",
+      body_preview: `Quotation ${q.reference} v${q.version} — ${reason}`.slice(0, 500),
+      quotation_id: quotationId,
+      sent_by: profile.id,
+    });
+  };
+
+  // Session messages must go out on the WhatsApp channel the customer last
+  // wrote to — the 24h window is per channel, and without a channelId
+  // respond.io rejects contacts that have no "last interacted channel".
+  const { channelId, lastIncomingAt } = await pickReplyChannel(
+    customer.respondio_contact_id,
+  );
+  if (lastIncomingAt && Date.now() - lastIncomingAt > 24 * 3600 * 1000) {
+    await logFailure(
+      `24h window closed (last customer message ${new Date(lastIncomingAt).toISOString()})`,
+    );
+    redirect(`/dashboard/quotations/${quotationId}?error=window`);
+  }
+
   let result: { messageId: number } | undefined;
+  let sendError: string | null = null;
   try {
     result = await sendDocumentMessage(
       customer.respondio_contact_id,
       signed.signedUrl,
       `${q.reference}.pdf`,
+      channelId,
     );
-  } catch {
-    redirect(`/dashboard/quotations/${quotationId}?error=sendfailed`);
+  } catch (e) {
+    sendError =
+      e instanceof RespondIoError
+        ? `${e.message} ${JSON.stringify(e.body ?? "")}`
+        : e instanceof Error
+          ? e.message
+          : "unknown error";
+  }
+  if (sendError) {
+    await logFailure(`send rejected: ${sendError}`);
+    redirect(
+      `/dashboard/quotations/${quotationId}?error=${
+        /window/i.test(sendError) ? "window" : "sendfailed"
+      }`,
+    );
   }
 
   // Respond.io accepts the message first; WhatsApp may still reject it moments
@@ -450,17 +494,7 @@ export async function sendQuotation(quotationId: string) {
   }
 
   if (failReason) {
-    await admin.from("message_logs").insert({
-      customer_id: customer.id,
-      respondio_contact_id: customer.respondio_contact_id,
-      respondio_message_id: result?.messageId ? String(result.messageId) : null,
-      direction: "outbound",
-      kind: "document",
-      status: "failed",
-      body_preview: `Quotation ${q.reference} v${q.version} — ${failReason}`.slice(0, 500),
-      quotation_id: quotationId,
-      sent_by: profile.id,
-    });
+    await logFailure(failReason, result?.messageId);
     redirect(
       `/dashboard/quotations/${quotationId}?error=${
         /window/i.test(failReason) ? "window" : "sendfailed"
@@ -473,6 +507,7 @@ export async function sendQuotation(quotationId: string) {
     `Your TRONIC quotation ${q.reference} is attached. It is valid until ${
       q.valid_until ?? "the date stated in the document"
     }. Reply here to accept, ask questions, or request changes.`,
+    channelId,
   ).catch(() => undefined); // companion text is best-effort
 
   await admin.from("message_logs").insert({

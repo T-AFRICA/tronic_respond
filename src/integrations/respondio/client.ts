@@ -193,14 +193,63 @@ export async function addContactTags(
 
 // ---------- Messaging (verified: standard Developer API) ----------
 
+export type ContactChannel = {
+  id: number;
+  name?: string;
+  source?: string;
+  lastMessageTime?: number | null;
+  lastIncomingMessageTime?: number | null;
+};
+
+/** Channels a contact is reachable on (verified live 2026-12-02). */
+export async function listContactChannels(contactId: string | number) {
+  const res = await request<{ items?: ContactChannel[] }>(
+    `/contact/${contactIdentifier(contactId)}/channels`,
+  );
+  return res.items ?? [];
+}
+
+/**
+ * The WhatsApp channel a session message (text / PDF) should go out on: the
+ * one the customer last wrote to, because the 24h window is per channel.
+ * Without an explicit channelId respond.io uses the contact's "last
+ * interacted channel", which is empty for many contacts and makes the send
+ * fail outright. Falls back to the configured business channel.
+ */
+export async function pickReplyChannel(
+  contactId: string | number,
+): Promise<{ channelId: number; lastIncomingAt: number | null }> {
+  const fallback = Number(respondIoConfig.channelId());
+  try {
+    const wa = (await listContactChannels(contactId)).filter((c) =>
+      (c.source ?? "").startsWith("whatsapp"),
+    );
+    if (wa.length === 0) return { channelId: fallback, lastIncomingAt: null };
+    wa.sort(
+      (a, b) => (b.lastIncomingMessageTime ?? 0) - (a.lastIncomingMessageTime ?? 0),
+    );
+    const best = wa[0];
+    return {
+      channelId: best.id,
+      lastIncomingAt: best.lastIncomingMessageTime ?? null,
+    };
+  } catch {
+    return { channelId: fallback, lastIncomingAt: null };
+  }
+}
+
 /** Plain text message inside an open 24h customer-service window. */
 export async function sendTextMessage(
   contactId: string | number,
   text: string,
+  channelId?: string | number,
 ) {
   return request<{ messageId: number }>(`/contact/${contactIdentifier(contactId)}/message`, {
     method: "POST",
-    body: JSON.stringify({ message: { type: "text", text } }),
+    body: JSON.stringify({
+      ...(channelId ? { channelId: Number(channelId) } : {}),
+      message: { type: "text", text },
+    }),
   });
 }
 
@@ -209,10 +258,12 @@ export async function sendDocumentMessage(
   contactId: string | number,
   fileUrl: string,
   _fileName?: string,
+  channelId?: string | number,
 ) {
   return request<{ messageId: number }>(`/contact/${contactIdentifier(contactId)}/message`, {
     method: "POST",
     body: JSON.stringify({
+      ...(channelId ? { channelId: Number(channelId) } : {}),
       message: { type: "attachment", attachment: { type: "file", url: fileUrl } },
     }),
   });
@@ -222,10 +273,12 @@ export async function sendDocumentMessage(
 export async function sendImageMessage(
   contactId: string | number,
   imageUrl: string,
+  channelId?: string | number,
 ) {
   return request<{ messageId: number }>(`/contact/${contactIdentifier(contactId)}/message`, {
     method: "POST",
     body: JSON.stringify({
+      ...(channelId ? { channelId: Number(channelId) } : {}),
       message: { type: "attachment", attachment: { type: "image", url: imageUrl } },
     }),
   });
