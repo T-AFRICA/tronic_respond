@@ -325,11 +325,6 @@ table.data-table {
   .store-check {
     animation: none;
   }
-  .store *,
-  .store *::before,
-  .store *::after {
-    transition-duration: 0.01ms !important;
-  }
 }
 
 /* Smooth page feel */

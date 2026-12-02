@@ -122,7 +122,7 @@ export function ProductCard({
 }) {
   const display = titleCase(name);
   return (
-    <div className="group flex flex-col rounded-[18px] bg-white overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_34px_rgba(0,0,0,0.09)] motion-safe:hover:-translate-y-0.5 transition-[box-shadow,transform] duration-300 ease-out">
+    <div className="group flex flex-col rounded-[18px] bg-white overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_34px_rgba(0,0,0,0.09)] hover:-translate-y-0.5 transition-[box-shadow,transform] duration-300 ease-out">
       <Link href={href} className="block" tabIndex={-1} aria-hidden>
         <div className="aspect-square flex items-center justify-center p-5 sm:p-8">
           {image ? (
@@ -130,7 +130,7 @@ export function ProductCard({
             <img
               src={image}
               alt=""
-              className="max-h-full max-w-full object-contain motion-safe:group-hover:scale-[1.04] transition-transform duration-500 ease-out"
+              className="max-h-full max-w-full object-contain group-hover:scale-110 transition-transform duration-500 ease-out"
               loading="lazy"
             />
           ) : (
