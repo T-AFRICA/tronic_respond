@@ -19,10 +19,17 @@ import { renderQuotationPdf } from "@/modules/quotations/pdf";
 import {
   sendDocumentMessage,
   sendTextMessage,
-  getMessageStatus,
+  sendTemplateMessage,
   pickReplyChannel,
   RespondIoError,
 } from "@/integrations/respondio/client";
+import {
+  WINDOW_MS,
+  awaitProviderAcceptance,
+  findQuotationTemplate,
+  formatValidUntil,
+  quotationTemplateComponents,
+} from "@/modules/quotations/whatsapp";
 import type { QuotationStatus } from "@/lib/types";
 import { respondIoConfig } from "@/lib/config";
 
@@ -424,111 +431,132 @@ export async function sendQuotation(quotationId: string) {
     });
   };
 
+  const contactId = customer.respondio_contact_id;
+  const fileName = `${q.reference}.pdf`;
+  const validUntil = formatValidUntil(q.valid_until);
+
+  const markSent = async (
+    messageId: number | undefined,
+    preview: string,
+    via: "session" | "template",
+  ) => {
+    await admin.from("message_logs").insert({
+      customer_id: customer.id,
+      respondio_contact_id: contactId,
+      respondio_message_id: messageId ? String(messageId) : null,
+      direction: "outbound",
+      kind: "document",
+      status: "sent",
+      body_preview: preview.slice(0, 500),
+      quotation_id: quotationId,
+      sent_by: profile.id,
+    });
+    await supabase
+      .from("quotations")
+      .update({ status: "sent", sent_at: new Date().toISOString() })
+      .eq("id", quotationId);
+    revalidatePath(`/dashboard/quotations/${quotationId}`);
+    redirect(`/dashboard/quotations/${quotationId}?sent=1&via=${via}`);
+  };
+
   // Session messages must go out on the WhatsApp channel the customer last
   // wrote to — the 24h window is per channel, and without a channelId
   // respond.io rejects contacts that have no "last interacted channel".
-  const { channelId, lastIncomingAt } = await pickReplyChannel(
-    customer.respondio_contact_id,
-  );
-  if (lastIncomingAt && Date.now() - lastIncomingAt > 24 * 3600 * 1000) {
-    await logFailure(
-      `24h window closed (last customer message ${new Date(lastIncomingAt).toISOString()})`,
-    );
-    redirect(`/dashboard/quotations/${quotationId}?error=window`);
+  const { channelId, lastIncomingAt } = await pickReplyChannel(contactId);
+  const windowOpen =
+    lastIncomingAt !== null && Date.now() - lastIncomingAt < WINDOW_MS;
+
+  // 1) Window open: plain document + companion text (free-form session send).
+  if (windowOpen) {
+    let result: { messageId: number } | undefined;
+    let failReason: string | null = null;
+    try {
+      result = await sendDocumentMessage(
+        contactId,
+        signed.signedUrl,
+        fileName,
+        channelId,
+      );
+    } catch (e) {
+      failReason = `send rejected: ${errorText(e)}`;
+    }
+    if (!failReason && result?.messageId) {
+      failReason = await awaitProviderAcceptance(contactId, result.messageId);
+    }
+    if (!failReason) {
+      await sendTextMessage(
+        contactId,
+        `Your TRONIC quotation ${q.reference} is attached. It is valid until ${
+          validUntil || "the date stated in the document"
+        }. Reply here to accept, ask questions, or request changes.`,
+        channelId,
+      ).catch(() => undefined); // companion text is best-effort
+      await markSent(
+        result?.messageId,
+        `Quotation ${q.reference} v${q.version}`,
+        "session",
+      );
+    }
+    if (!/window|24/i.test(failReason ?? "")) {
+      await logFailure(failReason ?? "unknown failure", result?.messageId);
+      redirect(`/dashboard/quotations/${quotationId}?error=sendfailed`);
+    }
+    // WhatsApp says the window is actually closed — use the template below.
+    await logFailure(`${failReason} — retrying with template`, result?.messageId);
   }
 
-  let result: { messageId: number } | undefined;
-  let sendError: string | null = null;
+  // 2) Window closed: approved quotation template with the PDF as its header.
+  const tpl = await findQuotationTemplate(channelId);
+  if (!tpl) {
+    await logFailure(
+      `24h window closed and no approved "${respondIoConfig.quotationTemplateName()}" template`,
+    );
+    redirect(`/dashboard/quotations/${quotationId}?error=notemplate`);
+  }
+  if (!tpl.hasDocumentHeader) {
+    await logFailure(`template "${tpl.name}" has no DOCUMENT header`);
+    redirect(`/dashboard/quotations/${quotationId}?error=templateheader`);
+  }
+
+  let tplResult: { messageId: number } | undefined;
+  let tplFail: string | null = null;
   try {
-    result = await sendDocumentMessage(
-      customer.respondio_contact_id,
-      signed.signedUrl,
-      `${q.reference}.pdf`,
-      channelId,
+    tplResult = await sendTemplateMessage(
+      contactId,
+      tpl.name,
+      tpl.languageCode,
+      quotationTemplateComponents(tpl, {
+        pdfUrl: signed.signedUrl,
+        fileName,
+        customerName: customer.full_name ?? "",
+        reference: q.reference,
+        validUntil,
+      }),
+      tpl.channelId,
     );
   } catch (e) {
-    sendError =
-      e instanceof RespondIoError
-        ? `${e.message} ${JSON.stringify(e.body ?? "")}`
-        : e instanceof Error
-          ? e.message
-          : "unknown error";
+    tplFail = `template send rejected: ${errorText(e)}`;
   }
-  if (sendError) {
-    await logFailure(`send rejected: ${sendError}`);
-    redirect(
-      `/dashboard/quotations/${quotationId}?error=${
-        /window/i.test(sendError) ? "window" : "sendfailed"
-      }`,
-    );
+  if (!tplFail && tplResult?.messageId) {
+    tplFail = await awaitProviderAcceptance(contactId, tplResult.messageId);
+  }
+  if (tplFail) {
+    await logFailure(tplFail, tplResult?.messageId);
+    redirect(`/dashboard/quotations/${quotationId}?error=sendfailed`);
   }
 
-  // Respond.io accepts the message first; WhatsApp may still reject it moments
-  // later (most commonly: the 24h customer-service window is closed, since a
-  // PDF is a session message, not a template). Poll so "sent" means delivered
-  // to WhatsApp — otherwise staff would see success for a message nobody got.
-  let failReason: string | null = null;
-  if (result?.messageId) {
-    for (const waitMs of [3000, 4000, 5000]) {
-      await new Promise((r) => setTimeout(r, waitMs));
-      try {
-        const st = await getMessageStatus(
-          customer.respondio_contact_id,
-          result.messageId,
-        );
-        const failedEntry = (st.status ?? []).find((s) => s.value === "failed");
-        if (failedEntry) {
-          failReason = failedEntry.message ?? "provider failure";
-          break;
-        }
-        const accepted =
-          Boolean(st.channelMessageId) ||
-          (st.status ?? []).some((s) =>
-            ["sent", "delivered", "read"].includes(s.value),
-          );
-        if (accepted) break;
-      } catch {
-        // status read hiccup — keep polling, never fail the send on a read error
-      }
-    }
+  await markSent(
+    tplResult?.messageId,
+    `Quotation ${q.reference} v${q.version} (template ${tpl.name})`,
+    "template",
+  );
+}
+
+function errorText(e: unknown): string {
+  if (e instanceof RespondIoError) {
+    return `${e.message} ${JSON.stringify(e.body ?? "")}`;
   }
-
-  if (failReason) {
-    await logFailure(failReason, result?.messageId);
-    redirect(
-      `/dashboard/quotations/${quotationId}?error=${
-        /window/i.test(failReason) ? "window" : "sendfailed"
-      }`,
-    );
-  }
-
-  await sendTextMessage(
-    customer.respondio_contact_id,
-    `Your TRONIC quotation ${q.reference} is attached. It is valid until ${
-      q.valid_until ?? "the date stated in the document"
-    }. Reply here to accept, ask questions, or request changes.`,
-    channelId,
-  ).catch(() => undefined); // companion text is best-effort
-
-  await admin.from("message_logs").insert({
-    customer_id: customer.id,
-    respondio_contact_id: customer.respondio_contact_id,
-    respondio_message_id: result?.messageId ? String(result.messageId) : null,
-    direction: "outbound",
-    kind: "document",
-    status: "sent",
-    body_preview: `Quotation ${q.reference} v${q.version}`,
-    quotation_id: quotationId,
-    sent_by: profile.id,
-  });
-
-  await supabase
-    .from("quotations")
-    .update({ status: "sent", sent_at: new Date().toISOString() })
-    .eq("id", quotationId);
-
-  revalidatePath(`/dashboard/quotations/${quotationId}`);
-  redirect(`/dashboard/quotations/${quotationId}?sent=1`);
+  return e instanceof Error ? e.message : "unknown error";
 }
 
 // ----------------------------------------------- decision & revisions ------

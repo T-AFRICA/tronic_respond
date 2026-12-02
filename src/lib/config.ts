@@ -42,6 +42,12 @@ export const respondIoConfig = {
   templateHeaderImageUrl: () =>
     env("BROADCAST_HEADER_IMAGE_URL") ??
     "https://www.tronic.ltd/brand/offer-header.jpg?v=3",
+  /**
+   * Approved UTILITY template (DOCUMENT header) used to deliver a quotation
+   * PDF when the customer's 24h WhatsApp window is closed.
+   */
+  quotationTemplateName: () =>
+    env("RESPOND_IO_QUOTATION_TEMPLATE") ?? "tronic_quotation",
 };
 
 /**

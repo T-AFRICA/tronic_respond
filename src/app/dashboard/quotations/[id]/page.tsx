@@ -30,8 +30,11 @@ const BANNERS: Record<string, { ok: boolean; text: string }> = {
   nopdf: { ok: false, text: "Generate the PDF before sending." },
   norespondio: { ok: false, text: "Respond.io is not configured (RESPOND_IO_API_TOKEN)." },
   nocontact: { ok: false, text: "This customer has no Respond.io contact ID — link it on the customer record, or send the PDF manually from the Respond.io inbox." },
-  sendfailed: { ok: false, text: "Respond.io rejected the send — check Integrations and retry, or deliver manually from the inbox." },
+  sent_template: { ok: true, text: "Quotation sent to the customer via WhatsApp (quotation template — their 24-hour window was closed)." },
+  sendfailed: { ok: false, text: "WhatsApp rejected the send. The exact reason is saved in Message logs — retry, or deliver manually from the Respond.io inbox." },
   window: { ok: false, text: "WhatsApp's 24-hour window is closed for this customer — PDFs can only be delivered after the customer messages the business. Ask them to send any message to the business number, then press Send again." },
+  notemplate: { ok: false, text: "This customer's 24-hour WhatsApp window is closed, and the \"tronic_quotation\" template is not approved yet. Once Meta approves it, press Send again — or ask the customer to message the business number first." },
+  templateheader: { ok: false, text: "The \"tronic_quotation\" template has no Document header, so the PDF cannot be attached. Recreate it with a Document header." },
   sign: { ok: false, text: "Could not create a secure document link." },
   pdfupload: { ok: false, text: "PDF storage failed — try again." },
 };
@@ -91,9 +94,13 @@ export default async function QuotationDetailPage({
   const editable = canWrite && EDITABLE_STATUSES.includes(status);
   const pendingApproval = (approvals ?? []).find((a) => a.decision === "pending");
 
-  const banner = Object.keys(sp)
-    .map((k) => BANNERS[k])
-    .find(Boolean);
+  // Errors arrive as ?error=<code>; successes as ?<code>=1.
+  const banner =
+    (sp.error ? BANNERS[sp.error] ?? BANNERS.sendfailed : undefined) ??
+    (sp.sent && sp.via === "template" ? BANNERS.sent_template : undefined) ??
+    Object.keys(sp)
+      .map((k) => BANNERS[k])
+      .find(Boolean);
 
   const items = (q.quotation_items ?? []).sort(
     (a: { sort_order: number }, b: { sort_order: number }) =>
