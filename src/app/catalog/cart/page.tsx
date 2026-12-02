@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ArrowLeft, MessageCircle } from "lucide-react";
+import { ChevronLeft, MessageCircle } from "lucide-react";
 import { getLang, t } from "@/lib/catalog/i18n";
 import {
   CatalogHeader,
   catalogQuery,
 } from "@/components/catalog/CatalogHeader";
 import { CartView } from "@/components/catalog/CartView";
+import { storeContainer } from "@/components/catalog/StoreParts";
 import { verifyCatalogToken } from "@/lib/catalog/links";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
@@ -48,16 +49,16 @@ export default async function CatalogCartPage({
   return (
     <>
       <CatalogHeader lang={lang} dict={dict} token={token} />
-      <main className="max-w-5xl mx-auto px-4 py-6 space-y-5">
-        <div>
+      <main className={`${storeContainer} pb-16`}>
+        <div className="pt-6 sm:pt-8 pb-6 sm:pb-8">
           <Link
             href={`/catalog${catalogQuery(lang, token)}`}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-charcoal-light hover:text-tronic-red transition-colors"
+            className="inline-flex items-center gap-1 text-[13px] text-store-muted hover:text-store-ink"
           >
-            <ArrowLeft size={14} />
+            <ChevronLeft size={15} />
             {dict.back_to_catalog}
           </Link>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-charcoal">
+          <h1 className="display mt-3 text-[28px] sm:text-[40px] leading-[1.08] text-store-ink">
             {dict.cart_title}
           </h1>
         </div>
@@ -68,14 +69,14 @@ export default async function CatalogCartPage({
           initial={initial}
         />
         {process.env.NEXT_PUBLIC_WHATSAPP_NUMBER && (
-          <p className="text-center pt-2 pb-4">
+          <p className="text-center pt-10">
             <a
               href={`https://wa.me/${process.env.NEXT_PUBLIC_WHATSAPP_NUMBER}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-full border border-green-200 bg-white px-4 py-2 text-sm font-semibold text-green-700 hover:bg-green-50 transition-colors"
+              className="inline-flex items-center gap-2 text-[14px] text-store-ink/80 hover:text-store-ink"
             >
-              <MessageCircle size={15} />
+              <MessageCircle size={16} className="text-green-600" />
               {dict.talk_to_sales}
             </a>
           </p>

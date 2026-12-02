@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Check, Minus, Plus } from "lucide-react";
 import {
   addToCart,
   readCart,
   onCartChange,
 } from "@/components/catalog/cart-store";
 
-/** Cart link with live item count (header). */
+/** Selection link with live item count (header). */
 export function CartBadge({
   href,
   label,
@@ -28,29 +29,35 @@ export function CartBadge({
   return (
     <Link
       href={href}
-      className="relative inline-flex items-center gap-1.5 text-xs font-semibold text-white/90 hover:text-white hover:bg-white/10 rounded-full px-2.5 py-2 transition-colors"
+      className="inline-flex items-center gap-1.5 sm:gap-3 h-9 px-2.5 sm:px-3 rounded-full text-[13px] text-store-ink/80 hover:text-store-ink hover:bg-black/[0.04]"
       title={label}
+      aria-label={count > 0 ? `${label} (${count})` : label}
     >
-      <svg
-        className="h-4 w-4 shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden
-      >
-        <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
-        <path d="M3 6h18" />
-        <path d="M16 10a4 4 0 0 1-8 0" />
-      </svg>
+      <span className="relative inline-flex">
+        <svg
+          className="h-[17px] w-[17px] shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden
+        >
+          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+          <path d="M3 6h18" />
+          <path d="M16 10a4 4 0 0 1-8 0" />
+        </svg>
+        {count > 0 && (
+          <span
+            key={count}
+            className="store-check absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-tronic-red text-white text-[10px] font-semibold leading-none inline-flex items-center justify-center tabular-nums ring-2 ring-white"
+          >
+            {count}
+          </span>
+        )}
+      </span>
       <span className="hidden sm:inline">{label}</span>
-      {count > 0 && (
-        <span className="absolute -top-1.5 -right-1.5 bg-white text-tronic-red border border-tronic-red/30 text-[10px] font-black rounded-full min-w-[18px] h-[18px] px-1 inline-flex items-center justify-center leading-none shadow-sm">
-          {count}
-        </span>
-      )}
     </Link>
   );
 }
@@ -86,32 +93,64 @@ export function AddToCartButton({
     return onCartChange(update);
   }, [sku]);
 
+  const size = withQty ? "h-11 text-[15px]" : "h-9 text-[13px]";
+
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2.5">
       {withQty && (
-        <label className="flex items-center gap-1.5 text-sm">
-          <span className="text-charcoal-light">{qtyLabel}</span>
+        <div
+          className="inline-flex h-11 items-center rounded-full bg-white ring-1 ring-store-line shrink-0"
+          role="group"
+          aria-label={qtyLabel}
+        >
+          <button
+            type="button"
+            onClick={() => setQty((q) => Math.max(1, q - 1))}
+            disabled={qty <= 1}
+            aria-label="−"
+            className="inline-flex h-11 w-10 items-center justify-center rounded-full text-store-ink hover:bg-black/[0.04] disabled:text-store-muted/40 disabled:hover:bg-transparent"
+          >
+            <Minus size={15} />
+          </button>
           <input
             type="number"
             min={1}
             value={qty}
             onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
-            className="w-16 rounded border border-neutral-border px-2 py-1.5 text-sm"
+            aria-label={qtyLabel}
+            className="w-9 bg-transparent text-center text-[15px] font-semibold tabular-nums border-0 focus:outline-none focus:!shadow-none"
           />
-        </label>
+          <button
+            type="button"
+            onClick={() => setQty((q) => q + 1)}
+            aria-label="+"
+            className="inline-flex h-11 w-10 items-center justify-center rounded-full text-store-ink hover:bg-black/[0.04]"
+          >
+            <Plus size={15} />
+          </button>
+        </div>
       )}
       <button
         type="button"
         onClick={() =>
           addToCart({ sku, name, price, currency, image_url: imageUrl }, qty)
         }
-        className={`flex-1 inline-flex items-center justify-center gap-1.5 text-sm font-semibold rounded-lg px-3 py-2 transition-all ${
+        className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-4 font-semibold active:scale-[0.97] ${size} ${
           added
-            ? "bg-green-50 text-green-700 border border-green-200"
-            : "bg-tronic-red hover:bg-tronic-red-dark text-white shadow-sm hover:shadow"
+            ? "bg-black/[0.05] text-store-ink hover:bg-black/[0.08]"
+            : "bg-tronic-red text-white hover:bg-tronic-red-dark"
         }`}
       >
-        {added ? `✓ ${addedLabel}` : label}
+        {added ? (
+          <>
+            <span className="store-check inline-flex h-4 w-4 items-center justify-center rounded-full bg-tronic-red text-white">
+              <Check size={11} strokeWidth={3.5} />
+            </span>
+            {addedLabel}
+          </>
+        ) : (
+          label
+        )}
       </button>
     </div>
   );

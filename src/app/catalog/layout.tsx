@@ -16,5 +16,5 @@ export default function CatalogLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <div className="min-h-screen bg-neutral-bg">{children}</div>;
+  return <div className="store min-h-screen">{children}</div>;
 }

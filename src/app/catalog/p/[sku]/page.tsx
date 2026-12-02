@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ChevronLeft, MessageCircle } from "lucide-react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getLang, t } from "@/lib/catalog/i18n";
 import {
@@ -7,6 +8,8 @@ import {
   catalogQuery,
 } from "@/components/catalog/CatalogHeader";
 import { AddToCartButton } from "@/components/catalog/CartWidgets";
+import { storeContainer } from "@/components/catalog/StoreParts";
+import { formatAmount, titleCase } from "@/lib/catalog/format";
 
 export const dynamic = "force-dynamic";
 
@@ -65,91 +68,116 @@ export default async function CatalogProductPage({
       : product.availability === "on_request"
         ? dict.on_request
         : dict.discontinued;
+  const availabilityDot =
+    product.availability === "available"
+      ? "bg-green-600"
+      : product.availability === "on_request"
+        ? "bg-amber-500"
+        : "bg-store-muted";
+
+  const details: { label: string; value: React.ReactNode }[] = [
+    { label: dict.sku, value: product.sku },
+    ...(product.brand ? [{ label: dict.brand, value: product.brand }] : []),
+    ...(product.model_number
+      ? [{ label: dict.model, value: product.model_number }]
+      : []),
+    ...(category
+      ? [
+          {
+            label: dict.all_categories.replace("All ", "").replace("Aina zote", "Aina"),
+            value: category.name,
+          },
+        ]
+      : []),
+    {
+      label: dict.availability,
+      value: (
+        <span className="inline-flex items-center gap-2">
+          <span className={`h-2 w-2 rounded-full ${availabilityDot}`} />
+          {availabilityLabel}
+        </span>
+      ),
+    },
+  ];
+
+  const name = titleCase(product.name);
+  // Many imported descriptions just repeat the product name — skip those.
+  const description =
+    product.description &&
+    product.description.trim().toLowerCase() !== product.name.trim().toLowerCase()
+      ? product.description
+      : null;
 
   return (
     <>
       <CatalogHeader lang={lang} dict={dict} token={token} />
 
-      <main className="max-w-5xl mx-auto px-4 py-4 space-y-4">
-        <Link
-          href={`/catalog${catalogQuery(lang, token, { q: sp.q, category: sp.category, skus: sp.skus })}`}
-          className="text-sm text-tronic-red hover:underline"
-        >
-          ← {dict.back_to_catalog}
-        </Link>
+      <main className={`${storeContainer} pb-16`}>
+        <div className="pt-6 sm:pt-8">
+          <Link
+            href={`/catalog${catalogQuery(lang, token, { q: sp.q, category: sp.category, skus: sp.skus })}`}
+            className="inline-flex items-center gap-1 text-[13px] text-store-muted hover:text-store-ink"
+          >
+            <ChevronLeft size={15} />
+            {dict.back_to_catalog}
+          </Link>
+        </div>
 
-        <div className="grid md:grid-cols-2 gap-4">
-          {/* Images */}
-          <div className="bg-white border border-neutral-border rounded-lg p-4">
-            <div className="aspect-square bg-neutral-bg rounded flex items-center justify-center overflow-hidden">
+        <div className="mt-5 grid gap-6 lg:gap-14 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-start">
+          {/* Photography */}
+          <div>
+            <div className="aspect-square rounded-[28px] bg-white flex items-center justify-center p-8 sm:p-14 overflow-hidden">
               {images[0] ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={images[0].public_url}
-                  alt={product.name}
-                  className="w-full h-full object-contain"
+                  alt={name}
+                  className="max-h-full max-w-full object-contain"
                 />
               ) : (
-                <span className="display text-5xl font-black text-neutral-border">
-                  T
-                </span>
+                <span className="display text-6xl text-store-line">T</span>
               )}
             </div>
             {images.length > 1 && (
-              <div className="flex gap-2 mt-2 overflow-x-auto">
+              <div className="mt-3 flex gap-3 overflow-x-auto">
                 {images.slice(1, 6).map((img, i) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <div
                     key={i}
-                    src={img.public_url}
-                    alt=""
-                    className="w-16 h-16 object-contain bg-neutral-bg rounded border border-neutral-border"
-                  />
+                    className="h-20 w-20 shrink-0 rounded-2xl bg-white p-2 flex items-center justify-center"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={img.public_url}
+                      alt=""
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </div>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Info */}
-          <div className="bg-white border border-neutral-border rounded-lg p-5 space-y-3">
-            <h1 className="text-xl font-bold leading-snug">{product.name}</h1>
-            <dl className="text-sm space-y-1">
-              <div className="flex gap-2">
-                <dt className="text-charcoal-light w-28">{dict.sku}</dt>
-                <dd className="font-mono">{product.sku}</dd>
-              </div>
-              {product.brand && (
-                <div className="flex gap-2">
-                  <dt className="text-charcoal-light w-28">{dict.brand}</dt>
-                  <dd>{product.brand}</dd>
-                </div>
-              )}
-              {product.model_number && (
-                <div className="flex gap-2">
-                  <dt className="text-charcoal-light w-28">{dict.model}</dt>
-                  <dd>{product.model_number}</dd>
-                </div>
-              )}
+          {/* Buying column */}
+          <div className="lg:sticky lg:top-24 space-y-6">
+            <div>
               {category && (
-                <div className="flex gap-2">
-                  <dt className="text-charcoal-light w-28">
-                    {dict.all_categories.replace("All ", "").replace("Aina zote", "Aina")}
-                  </dt>
-                  <dd>{category.name}</dd>
-                </div>
+                <p className="text-[13px] text-store-muted mb-2">{category.name}</p>
               )}
-              <div className="flex gap-2">
-                <dt className="text-charcoal-light w-28">{dict.availability}</dt>
-                <dd>{availabilityLabel}</dd>
-              </div>
-            </dl>
+              <h1 className="display text-[26px] sm:text-[34px] leading-[1.12] text-store-ink">
+                {name}
+              </h1>
+              <p className="mt-2 text-[14px] text-store-muted">{product.sku}</p>
+            </div>
 
             {price && (
               <div>
-                <p className="text-2xl font-bold text-tronic-red">
-                  {Number(price.amount).toLocaleString()} {price.currency}
+                <p className="text-[24px] sm:text-[28px] font-semibold tracking-tight text-store-ink tabular-nums">
+                  {formatAmount(Number(price.amount))}{" "}
+                  <span className="text-[15px] font-normal text-store-muted">
+                    {price.currency}
+                  </span>
                 </p>
-                <p className="text-xs text-charcoal-light">{dict.price_note}</p>
+                <p className="mt-1 text-[12px] text-store-muted">{dict.price_note}</p>
               </div>
             )}
 
@@ -170,42 +198,62 @@ export default async function CatalogProductPage({
                 href={`https://wa.me/${process.env.NEXT_PUBLIC_WHATSAPP_NUMBER}?text=${encodeURIComponent(`${product.name} (${product.sku})`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-block text-sm border border-green-600 text-green-700 font-semibold rounded px-3 py-2 hover:bg-green-50"
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] text-store-ink ring-1 ring-store-line hover:ring-store-ink/40"
               >
+                <MessageCircle size={17} className="text-green-600" />
                 {dict.talk_to_sales}
               </a>
             )}
+
+            <dl className="rounded-[18px] bg-white px-5 divide-y divide-black/[0.06]">
+              {details.map((d) => (
+                <div
+                  key={d.label}
+                  className="flex items-center justify-between gap-4 py-3.5 text-[14px]"
+                >
+                  <dt className="text-store-muted">{d.label}</dt>
+                  <dd className="text-store-ink text-right">{d.value}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </div>
 
-        {product.description && (
-          <section className="bg-white border border-neutral-border rounded-lg p-5">
-            <h2 className="text-sm font-semibold text-charcoal-light uppercase tracking-wide mb-2">
-              {dict.description}
-            </h2>
-            <p className="text-sm whitespace-pre-wrap">{product.description}</p>
-          </section>
-        )}
+        {(description || specs.length > 0) && (
+          <div className="mt-12 sm:mt-16 grid gap-5 lg:grid-cols-2 items-start">
+            {description && (
+              <section className="rounded-[18px] bg-white p-6 sm:p-8">
+                <h2 className="text-[21px] font-semibold tracking-tight text-store-ink mb-3">
+                  {dict.description}
+                </h2>
+                <p className="text-[15px] leading-relaxed text-store-ink/80 whitespace-pre-wrap">
+                  {description}
+                </p>
+              </section>
+            )}
 
-        {specs.length > 0 && (
-          <section className="bg-white border border-neutral-border rounded-lg p-5">
-            <h2 className="text-sm font-semibold text-charcoal-light uppercase tracking-wide mb-2">
-              {dict.specifications}
-            </h2>
-            <table className="w-full text-sm">
-              <tbody>
-                {specs.map((s) => (
-                  <tr key={s.spec_key} className="border-b border-neutral-border last:border-0">
-                    <td className="py-1.5 text-charcoal-light w-1/2">{s.spec_key}</td>
-                    <td className="py-1.5">
-                      {s.spec_value}
-                      {s.unit ? ` ${s.unit}` : ""}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+            {specs.length > 0 && (
+              <section className="rounded-[18px] bg-white p-6 sm:p-8">
+                <h2 className="text-[21px] font-semibold tracking-tight text-store-ink mb-2">
+                  {dict.specifications}
+                </h2>
+                <dl className="divide-y divide-black/[0.06]">
+                  {specs.map((s) => (
+                    <div
+                      key={s.spec_key}
+                      className="grid grid-cols-2 gap-4 py-3 text-[14px]"
+                    >
+                      <dt className="text-store-muted">{s.spec_key}</dt>
+                      <dd className="text-store-ink">
+                        {s.spec_value}
+                        {s.unit ? ` ${s.unit}` : ""}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
+          </div>
         )}
       </main>
     </>

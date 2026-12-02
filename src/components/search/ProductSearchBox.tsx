@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search, ImageOff, Loader2 } from "lucide-react";
+import { titleCase } from "@/lib/catalog/format";
 
 type ProductHit = {
   id: string;
@@ -32,10 +33,13 @@ export function ProductSearchBox({
   className,
   defaultValue,
   linkParams,
+  iconClassName = "left-2.5",
 }: {
   scope?: "admin" | "catalog";
   placeholder?: string;
   inputClassName?: string;
+  /** Horizontal position of the search icon (match the input's padding). */
+  iconClassName?: string;
   className?: string;
   defaultValue?: string;
   /** Extra params (e.g. lang, t) appended to catalog product links. */
@@ -101,6 +105,9 @@ export function ProductSearchBox({
     return `/dashboard/products/${it.id}`;
   };
 
+  const nameOf = (it: ProductHit) =>
+    scope === "catalog" ? titleCase(it.name) : it.name;
+
   const go = (it: ProductHit) => {
     setOpen(false);
     router.push(hrefOf(it));
@@ -133,12 +140,12 @@ export function ProductSearchBox({
     <div ref={boxRef} className={`relative ${className ?? ""}`}>
       <Search
         size={15}
-        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--ink-faint)] pointer-events-none z-[1]"
+        className={`absolute ${iconClassName} top-1/2 -translate-y-1/2 text-[var(--ink-faint)] pointer-events-none z-[1]`}
       />
       {loading && (
         <Loader2
           size={14}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--ink-faint)] animate-spin pointer-events-none z-[1]"
+          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-faint)] animate-spin pointer-events-none z-[1]"
         />
       )}
       <input
@@ -191,7 +198,7 @@ export function ProductSearchBox({
                       </span>
                       <span className="min-w-0">
                         <span className="block text-[13px] leading-snug truncate">
-                          {it.name}
+                          {nameOf(it)}
                         </span>
                         <span className="block text-[11px] font-mono text-[var(--ink-muted)]">
                           {it.sku}
@@ -224,7 +231,7 @@ export function ProductSearchBox({
                       )}
                     </div>
                     <p className="text-[13.5px] font-semibold leading-snug">
-                      {current.name}
+                      {nameOf(current)}
                     </p>
                     <p className="text-[11.5px] font-mono text-[var(--ink-muted)] mt-0.5">
                       {current.sku}

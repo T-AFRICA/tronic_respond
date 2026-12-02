@@ -11,7 +11,6 @@ import {
   Building2,
   MapPin,
   MessageSquare,
-  Send,
   ShieldCheck,
   Check,
   ShoppingBag,
@@ -27,6 +26,7 @@ import {
 } from "@/components/catalog/cart-store";
 import { submitCatalogRfq } from "@/app/catalog/actions";
 import type { CatalogDict } from "@/lib/catalog/i18n";
+import { formatAmount, titleCase } from "@/lib/catalog/format";
 
 /** Business WhatsApp number (digits only) the request is forwarded to. */
 const BUSINESS_WA =
@@ -61,7 +61,12 @@ function buildWhatsAppUrl(args: {
 }
 
 const inputBase =
-  "w-full rounded-xl border border-neutral-border bg-neutral-bg/50 pl-10 pr-3 py-2.5 text-sm placeholder:text-charcoal-light/50 transition-colors focus:outline-none focus:ring-2 focus:ring-tronic-red/25 focus:border-tronic-red/50 focus:bg-white";
+  "w-full rounded-xl border border-store-line bg-white pl-10 pr-3 py-3 text-[15px] text-store-ink placeholder:text-store-muted/70";
+
+const card = "rounded-[18px] bg-white";
+
+const primaryPill =
+  "inline-flex items-center justify-center gap-2 rounded-full bg-tronic-red hover:bg-tronic-red-dark text-white font-semibold";
 
 function Field({
   id,
@@ -88,20 +93,18 @@ function Field({
     <div>
       <label
         htmlFor={id}
-        className="flex items-baseline justify-between text-xs font-semibold text-charcoal mb-1.5"
+        className="flex items-baseline justify-between text-[13px] font-semibold text-store-ink mb-1.5"
       >
         {label}
         {optionalLabel && (
-          <span className="font-normal text-charcoal-light/70">
-            {optionalLabel}
-          </span>
+          <span className="font-normal text-store-muted">{optionalLabel}</span>
         )}
       </label>
       <div className="relative">
         <Icon
           size={16}
-          className={`absolute left-3.5 text-charcoal-light/50 pointer-events-none ${
-            multiline ? "top-3" : "top-1/2 -translate-y-1/2"
+          className={`absolute left-3.5 text-store-muted pointer-events-none ${
+            multiline ? "top-3.5" : "top-1/2 -translate-y-1/2"
           }`}
         />
         {multiline ? (
@@ -198,32 +201,32 @@ export function CartView({
 
   if (result?.kind === "sent") {
     return (
-      <div className="max-w-md mx-auto bg-white border border-neutral-border rounded-2xl p-8 text-center shadow-[0_18px_50px_rgba(0,0,0,0.08)]">
-        <span className="mx-auto mb-5 inline-flex h-14 w-14 items-center justify-center rounded-full bg-green-50 ring-8 ring-green-50/50 text-green-600">
+      <div className={`${card} max-w-md mx-auto p-8 sm:p-10 text-center`}>
+        <span className="store-check mx-auto mb-5 inline-flex h-14 w-14 items-center justify-center rounded-full bg-green-600 text-white">
           <Check size={28} strokeWidth={3} />
         </span>
-        <p className="text-sm text-charcoal leading-relaxed">
+        <p className="text-[15px] text-store-ink leading-relaxed">
           {dict.request_sent}
         </p>
-        <div className="mt-5 rounded-xl border border-dashed border-neutral-border bg-neutral-bg/60 px-4 py-3">
-          <p className="text-[11px] text-charcoal-light">{dict.request_ref}</p>
-          <p className="text-lg font-bold tracking-wide text-charcoal">
+        <div className="mt-6 rounded-2xl bg-store-bg px-4 py-4">
+          <p className="text-[12px] text-store-muted">{dict.request_ref}</p>
+          <p className="mt-0.5 text-[21px] font-semibold tracking-tight text-store-ink">
             {result.reference}
           </p>
         </div>
-        <p className="mt-5 text-xs text-charcoal-light">{dict.whatsapp_hint}</p>
+        <p className="mt-6 text-[13px] text-store-muted">{dict.whatsapp_hint}</p>
         <a
           href={result.waUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] hover:bg-[#1ebe5b] px-4 py-3 text-sm font-semibold text-white shadow-[0_6px_20px_rgba(37,211,102,0.35)] transition-colors"
+          className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#25D366] hover:bg-[#1ebe5b] text-[15px] font-semibold text-white"
         >
-          <MessageSquare size={16} />
+          <MessageSquare size={17} />
           {dict.send_whatsapp}
         </a>
         <Link
           href={catalogHref}
-          className="mt-4 inline-block text-sm text-charcoal-light hover:text-tronic-red transition-colors"
+          className="mt-5 inline-block text-[14px] text-tronic-red hover:underline underline-offset-4"
         >
           {dict.browse_catalog}
         </Link>
@@ -233,15 +236,12 @@ export function CartView({
 
   if (items.length === 0) {
     return (
-      <div className="max-w-md mx-auto bg-white border border-neutral-border rounded-2xl p-10 text-center shadow-sm">
-        <span className="mx-auto mb-4 inline-flex h-14 w-14 items-center justify-center rounded-full bg-tronic-red-soft text-tronic-red">
-          <ShoppingBag size={24} />
+      <div className={`${card} max-w-md mx-auto px-8 py-14 text-center`}>
+        <span className="mx-auto mb-5 inline-flex h-14 w-14 items-center justify-center rounded-full bg-store-bg text-store-ink">
+          <ShoppingBag size={24} strokeWidth={1.7} />
         </span>
-        <p className="text-sm text-charcoal-light">{dict.cart_empty}</p>
-        <Link
-          href={catalogHref}
-          className="mt-5 inline-flex items-center justify-center rounded-xl bg-tronic-red hover:bg-tronic-red-dark px-5 py-2.5 text-sm font-semibold text-white shadow-[0_6px_20px_rgba(214,0,28,0.3)] transition-colors"
-        >
+        <p className="text-[15px] text-store-muted">{dict.cart_empty}</p>
+        <Link href={catalogHref} className={`${primaryPill} mt-6 h-11 px-6 text-[15px]`}>
           {dict.browse_catalog}
         </Link>
       </div>
@@ -259,40 +259,38 @@ export function CartView({
   const canSubmit = name.trim().length >= 2 && phone.trim().length >= 7;
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+    <div className="grid gap-5 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
       {/* Selected products */}
       <div className="space-y-5">
-        <section className="bg-white border border-neutral-border rounded-2xl shadow-sm overflow-hidden">
-          <ul className="divide-y divide-neutral-border/70">
+        <section className={`${card} overflow-hidden`}>
+          <ul className="divide-y divide-black/[0.06]">
             {items.map((item) => (
-              <li key={item.sku} className="flex gap-4 p-4">
-                <div className="h-20 w-20 shrink-0 rounded-xl border border-neutral-border/70 bg-gradient-to-b from-neutral-bg/30 to-neutral-bg p-2 flex items-center justify-center overflow-hidden">
+              <li key={item.sku} className="flex gap-4 sm:gap-5 p-4 sm:p-5">
+                <div className="h-20 w-20 sm:h-24 sm:w-24 shrink-0 rounded-2xl bg-store-bg p-2 flex items-center justify-center overflow-hidden">
                   {item.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={item.image_url}
                       alt=""
-                      className="h-full w-full object-contain"
+                      className="max-h-full max-w-full object-contain mix-blend-multiply"
                     />
                   ) : (
-                    <span className="display text-xl font-black text-neutral-border">
-                      T
-                    </span>
+                    <span className="display text-xl text-store-line">T</span>
                   )}
                 </div>
 
                 <div className="min-w-0 flex-1 flex flex-col">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold leading-snug line-clamp-2 text-charcoal">
-                        {item.name}
+                      <p className="text-[15px] sm:text-[17px] font-semibold leading-snug line-clamp-2 text-store-ink">
+                        {titleCase(item.name)}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-charcoal-light">
+                      <p className="mt-0.5 text-[12px] text-store-muted">
                         {item.sku}
                         {item.price !== null && (
                           <>
                             {" · "}
-                            {item.price.toLocaleString()} {item.currency}{" "}
+                            {formatAmount(item.price)} {item.currency}{" "}
                             {dict.unit_price}
                           </>
                         )}
@@ -303,7 +301,7 @@ export function CartView({
                       onClick={() => removeFromCart(item.sku)}
                       aria-label={dict.remove}
                       title={dict.remove}
-                      className="shrink-0 -mr-1 -mt-1 inline-flex h-8 w-8 items-center justify-center rounded-lg text-charcoal-light/60 hover:text-tronic-red hover:bg-tronic-red-soft transition-colors"
+                      className="shrink-0 -mr-1.5 -mt-1 inline-flex h-8 w-8 items-center justify-center rounded-full text-store-muted hover:text-tronic-red hover:bg-black/[0.04]"
                     >
                       <Trash2 size={15} />
                     </button>
@@ -311,7 +309,7 @@ export function CartView({
 
                   <div className="mt-auto pt-3 flex items-center justify-between gap-3">
                     <div
-                      className="inline-flex items-center rounded-full border border-neutral-border bg-white"
+                      className="inline-flex items-center rounded-full bg-store-bg"
                       role="group"
                       aria-label={dict.quantity}
                     >
@@ -320,7 +318,7 @@ export function CartView({
                         onClick={() => setQty(item.sku, Math.max(1, item.qty - 1))}
                         disabled={item.qty <= 1}
                         aria-label="−"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-charcoal hover:bg-neutral-bg disabled:text-charcoal-light/30 disabled:hover:bg-transparent transition-colors"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-store-ink hover:bg-black/[0.05] disabled:text-store-muted/40 disabled:hover:bg-transparent"
                       >
                         <Minus size={14} />
                       </button>
@@ -332,21 +330,21 @@ export function CartView({
                           setQty(item.sku, Math.max(1, Number(e.target.value) || 1))
                         }
                         aria-label={dict.quantity}
-                        className="w-10 bg-transparent text-center text-sm font-semibold tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                        className="w-9 bg-transparent border-0 text-center text-[14px] font-semibold tabular-nums focus:outline-none focus:!shadow-none"
                       />
                       <button
                         type="button"
                         onClick={() => setQty(item.sku, item.qty + 1)}
                         aria-label="+"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-charcoal hover:bg-neutral-bg transition-colors"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-store-ink hover:bg-black/[0.05]"
                       >
                         <Plus size={14} />
                       </button>
                     </div>
                     {item.price !== null && (
-                      <p className="text-base font-extrabold tracking-tight text-tronic-red tabular-nums">
-                        {(item.price * item.qty).toLocaleString()}{" "}
-                        <span className="text-[11px] font-semibold text-charcoal-light">
+                      <p className="text-[15px] sm:text-[17px] font-semibold tracking-tight text-store-ink tabular-nums">
+                        {formatAmount(item.price * item.qty)}{" "}
+                        <span className="text-[12px] font-normal text-store-muted">
                           {item.currency}
                         </span>
                       </p>
@@ -358,16 +356,16 @@ export function CartView({
           </ul>
 
           {total !== null && (
-            <div className="flex items-baseline justify-between gap-3 border-t border-neutral-border bg-neutral-bg/40 px-4 py-3.5">
-              <p className="text-sm text-charcoal-light">
+            <div className="flex items-baseline justify-between gap-3 border-t border-black/[0.06] px-4 sm:px-5 py-4">
+              <p className="text-[15px] text-store-ink">
                 {dict.estimated_total}{" "}
-                <span className="text-xs">
+                <span className="text-[13px] text-store-muted">
                   ({unitCount} {dict.items})
                 </span>
               </p>
-              <p className="text-xl font-extrabold tracking-tight text-charcoal tabular-nums">
-                {total.toLocaleString()}{" "}
-                <span className="text-xs font-semibold text-charcoal-light">
+              <p className="text-[21px] sm:text-[24px] font-semibold tracking-tight text-store-ink tabular-nums">
+                {formatAmount(total)}{" "}
+                <span className="text-[13px] font-normal text-store-muted">
                   {totalCurrency}
                 </span>
               </p>
@@ -376,17 +374,17 @@ export function CartView({
         </section>
 
         {/* What happens next — a real sequence, so it is numbered */}
-        <section className="rounded-2xl border border-neutral-border bg-white/60 p-4">
-          <h2 className="text-xs font-semibold text-charcoal mb-3">
+        <section className="px-1">
+          <h2 className="text-[15px] font-semibold text-store-ink mb-3">
             {dict.how_it_works}
           </h2>
           <ol className="grid gap-3 sm:grid-cols-3">
             {[dict.step_send, dict.step_confirm, dict.step_quote].map((s, i) => (
-              <li key={s} className="flex items-start gap-2.5">
-                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-tronic-red text-[11px] font-bold text-white">
+              <li key={s} className="flex items-start gap-3">
+                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-store-ink text-[12px] font-semibold text-white">
                   {i + 1}
                 </span>
-                <span className="text-xs leading-snug text-charcoal-light pt-1">
+                <span className="text-[13px] leading-snug text-store-muted pt-[3px]">
                   {s}
                 </span>
               </li>
@@ -396,103 +394,101 @@ export function CartView({
       </div>
 
       {/* Contact details + submit */}
-      <section className="lg:sticky lg:top-20 bg-white border border-neutral-border rounded-2xl shadow-[0_18px_50px_rgba(0,0,0,0.07)] relative overflow-hidden">
-        <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-tronic-red via-tronic-red to-tronic-red/40" />
-        <div className="p-5 space-y-4">
-          <h2 className="text-base font-bold text-charcoal">{dict.your_details}</h2>
+      <section className={`${card} lg:sticky lg:top-24 p-5 sm:p-6 space-y-4`}>
+        <h2 className="text-[21px] font-semibold tracking-tight text-store-ink">
+          {dict.your_details}
+        </h2>
 
-          {result?.kind === "error" && (
-            <p className="text-sm text-tronic-red bg-tronic-red-soft border border-tronic-red/20 rounded-xl px-3 py-2">
-              {result.text}
+        {result?.kind === "error" && (
+          <p className="text-[14px] text-tronic-red bg-tronic-red-soft rounded-xl px-3.5 py-2.5">
+            {result.text}
+          </p>
+        )}
+
+        <Field
+          id="cart-name"
+          label={dict.label_name}
+          icon={User}
+          value={name}
+          onChange={setName}
+          maxLength={120}
+          autoComplete="name"
+        />
+        <Field
+          id="cart-phone"
+          label={dict.label_phone}
+          icon={Phone}
+          value={phone}
+          onChange={setPhone}
+          placeholder={dict.phone_placeholder}
+          inputMode="tel"
+          maxLength={20}
+          autoComplete="tel"
+        />
+        <Field
+          id="cart-company"
+          label={dict.label_company}
+          optionalLabel={dict.optional}
+          icon={Building2}
+          value={company}
+          onChange={setCompany}
+          placeholder={dict.company_placeholder}
+          maxLength={160}
+          autoComplete="organization"
+        />
+        <Field
+          id="cart-address"
+          label={dict.label_address}
+          icon={MapPin}
+          multiline
+          value={address}
+          onChange={setAddress}
+          placeholder={dict.address_placeholder}
+          maxLength={300}
+          autoComplete="street-address"
+        />
+        <Field
+          id="cart-notes"
+          label={dict.label_notes}
+          optionalLabel={dict.optional}
+          icon={MessageSquare}
+          multiline
+          value={notes}
+          onChange={setNotes}
+          placeholder={dict.notes_placeholder}
+          maxLength={1000}
+        />
+
+        {/* Honeypot — hidden from humans */}
+        <input
+          type="text"
+          name="website"
+          tabIndex={-1}
+          autoComplete="off"
+          className="hidden"
+          aria-hidden="true"
+        />
+
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={submit}
+            disabled={pending || !canSubmit}
+            className={`${primaryPill} w-full h-12 text-[15px] active:scale-[0.98] disabled:bg-black/[0.08] disabled:text-store-muted disabled:cursor-not-allowed disabled:active:scale-100`}
+          >
+            {pending ? dict.submitting : dict.submit_request}
+          </button>
+          {!canSubmit && (
+            <p className="mt-2.5 text-center text-[12px] text-store-muted">
+              {dict.fill_required}
             </p>
           )}
-
-          <Field
-            id="cart-name"
-            label={dict.label_name}
-            icon={User}
-            value={name}
-            onChange={setName}
-            maxLength={120}
-            autoComplete="name"
-          />
-          <Field
-            id="cart-phone"
-            label={dict.label_phone}
-            icon={Phone}
-            value={phone}
-            onChange={setPhone}
-            placeholder={dict.phone_placeholder}
-            inputMode="tel"
-            maxLength={20}
-            autoComplete="tel"
-          />
-          <Field
-            id="cart-company"
-            label={dict.label_company}
-            optionalLabel={dict.optional}
-            icon={Building2}
-            value={company}
-            onChange={setCompany}
-            placeholder={dict.company_placeholder}
-            maxLength={160}
-            autoComplete="organization"
-          />
-          <Field
-            id="cart-address"
-            label={dict.label_address}
-            icon={MapPin}
-            multiline
-            value={address}
-            onChange={setAddress}
-            placeholder={dict.address_placeholder}
-            maxLength={300}
-            autoComplete="street-address"
-          />
-          <Field
-            id="cart-notes"
-            label={dict.label_notes}
-            optionalLabel={dict.optional}
-            icon={MessageSquare}
-            multiline
-            value={notes}
-            onChange={setNotes}
-            placeholder={dict.notes_placeholder}
-            maxLength={1000}
-          />
-
-          {/* Honeypot — hidden from humans */}
-          <input
-            type="text"
-            name="website"
-            tabIndex={-1}
-            autoComplete="off"
-            className="hidden"
-            aria-hidden="true"
-          />
-
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={submit}
-              disabled={pending || !canSubmit}
-              className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-all bg-tronic-red text-white shadow-[0_6px_20px_rgba(214,0,28,0.35)] hover:bg-tronic-red-dark hover:shadow-[0_8px_26px_rgba(214,0,28,0.45)] hover:-translate-y-px disabled:bg-neutral-border disabled:text-charcoal-light disabled:shadow-none disabled:translate-y-0 disabled:cursor-not-allowed"
-            >
-              <Send size={15} />
-              {pending ? dict.submitting : dict.submit_request}
-            </button>
-            {!canSubmit && (
-              <p className="mt-2 text-center text-[11px] text-charcoal-light">
-                {dict.fill_required}
-              </p>
-            )}
-          </div>
-
-          <p className="flex items-center justify-center gap-1.5 border-t border-neutral-border/70 pt-3 text-[11px] text-charcoal-light">
-            <ShieldCheck size={13} className="text-green-700" />
-            {dict.price_note}
-          </p>
         </div>
+
+        <p className="flex items-center justify-center gap-1.5 border-t border-black/[0.06] pt-4 text-[12px] text-store-muted">
+          <ShieldCheck size={14} className="text-green-600" />
+          {dict.price_note}
+        </p>
       </section>
     </div>
   );

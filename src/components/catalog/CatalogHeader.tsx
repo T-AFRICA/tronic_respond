@@ -18,11 +18,11 @@ export function catalogQuery(
   return s ? `?${s}` : "";
 }
 
-const icon = "h-4 w-4 shrink-0";
+const icon = "h-[17px] w-[17px] shrink-0";
 
 function GlobeIcon() {
   return (
-    <svg className={icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg className={icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <circle cx="12" cy="12" r="10" />
       <path d="M2 12h20" />
       <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
@@ -32,11 +32,14 @@ function GlobeIcon() {
 
 function ChatIcon() {
   return (
-    <svg className={icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg className={icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z" />
     </svg>
   );
 }
+
+const storeNavItem =
+  "relative inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-full text-[13px] text-store-ink/80 hover:text-store-ink hover:bg-black/[0.04]";
 
 export function CatalogHeader({
   lang,
@@ -49,54 +52,48 @@ export function CatalogHeader({
 }) {
   const waNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
 
-  const navLink =
-    "inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-2 text-white/90 hover:text-white hover:bg-white/10 transition-colors";
-
   return (
-    <header className="sticky top-0 z-10">
-      <div className="bg-tronic-red bg-gradient-to-b from-tronic-red to-tronic-red-dark text-white shadow-md">
-        <div className="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
-          <Link
-            href={`/catalog${catalogQuery(lang, token)}`}
-            className="min-w-0 flex items-center gap-2.5"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/brand/tronic-logo-white.webp"
-              alt="TRONIC"
-              className="h-6 w-auto shrink-0"
-            />
-            <span className="text-[10px] uppercase tracking-widest text-white/75 leading-tight hidden md:block truncate max-w-40 border-l border-white/30 pl-2.5">
-              {dict.tagline}
-            </span>
-          </Link>
+    <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-xl backdrop-saturate-150 border-b border-black/[0.06]">
+      <div className="max-w-[1180px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+        <Link
+          href={`/catalog${catalogQuery(lang, token)}`}
+          className="inline-flex items-center shrink-0 -ml-1 px-1 py-1"
+          aria-label="TRONIC catalog home"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/tronic-logo.webp"
+            alt="TRONIC"
+            className="h-[18px] sm:h-5 w-auto"
+          />
+        </Link>
 
-          <nav className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <Link
-              href={`/catalog${catalogQuery(otherLang(lang), token)}`}
-              className={navLink}
-              title={dict.language}
+        <nav className="flex items-center gap-0.5 sm:gap-1">
+          <Link
+            href={`/catalog${catalogQuery(otherLang(lang), token)}`}
+            className={storeNavItem}
+            title={dict.language}
+          >
+            <GlobeIcon />
+            <span className="hidden sm:inline">{dict.language}</span>
+          </Link>
+          {waNumber && (
+            <a
+              href={`https://wa.me/${waNumber}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={storeNavItem}
+              title={dict.talk_to_sales}
             >
-              <GlobeIcon />
-              <span className="hidden sm:inline">{dict.language}</span>
-            </Link>
-            {waNumber && (
-              <a
-                href={`https://wa.me/${waNumber}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`${navLink} hidden sm:inline-flex`}
-              >
-                <ChatIcon />
-                <span className="hidden md:inline">{dict.talk_to_sales}</span>
-              </a>
-            )}
-            <CartBadge
-              href={`/catalog/cart${catalogQuery(lang, token)}`}
-              label={dict.cart_title}
-            />
-          </nav>
-        </div>
+              <ChatIcon />
+              <span className="hidden lg:inline">{dict.talk_to_sales}</span>
+            </a>
+          )}
+          <CartBadge
+            href={`/catalog/cart${catalogQuery(lang, token)}`}
+            label={dict.cart_title}
+          />
+        </nav>
       </div>
     </header>
   );

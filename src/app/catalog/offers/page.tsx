@@ -2,8 +2,16 @@ import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getLang, t } from "@/lib/catalog/i18n";
 import { CatalogHeader, catalogQuery } from "@/components/catalog/CatalogHeader";
-import { AddToCartButton } from "@/components/catalog/CartWidgets";
-import { ProductSearchBox } from "@/components/search/ProductSearchBox";
+import {
+  ProductCard,
+  StoreEmpty,
+  StoreFootnote,
+  StoreGrid,
+  StoreHeading,
+  StorePagination,
+  StoreToolbar,
+  storeContainer,
+} from "@/components/catalog/StoreParts";
 
 export const metadata = { title: "TRONIC Special Offers" };
 export const dynamic = "force-dynamic";
@@ -74,145 +82,67 @@ export default async function OffersCatalogPage({
     <>
       <CatalogHeader lang={lang} dict={dict} token={token} />
 
-      <main className="max-w-5xl mx-auto px-4 py-4 space-y-4">
-        <div className="bg-tronic-red text-white rounded-lg px-4 py-3 flex items-center justify-between gap-3">
-          <h1 className="display font-black text-lg">{dict.offers_title}</h1>
-          <Link
-            href={`/catalog${catalogQuery(lang, token)}`}
-            className="text-xs underline underline-offset-2 shrink-0"
-          >
-            {dict.browse_catalog} →
-          </Link>
-        </div>
+      <main className={storeContainer}>
+        <StoreHeading
+          title={dict.offers_title}
+          aside={
+            <Link
+              href={`/catalog${catalogQuery(lang, token)}`}
+              className="text-[15px] text-tronic-red hover:underline underline-offset-4"
+            >
+              {dict.browse_catalog}
+            </Link>
+          }
+        />
 
-        <form action="/catalog/offers" className="flex gap-2 flex-wrap">
-          {lang === "sw" && <input type="hidden" name="lang" value="sw" />}
-          {token && <input type="hidden" name="t" value={token} />}
-          <ProductSearchBox
-            scope="catalog"
-            defaultValue={sp.q ?? ""}
-            placeholder={dict.search_placeholder}
-            className="flex-1 min-w-48"
-            inputClassName="w-full rounded border border-neutral-border bg-white pl-8 pr-8 py-2.5 text-sm"
-            linkParams={{ lang: lang === "sw" ? "sw" : undefined, t: token }}
-          />
-          <select
-            name="category"
-            defaultValue={sp.category ?? ""}
-            className="rounded border border-neutral-border bg-white px-3 py-2.5 text-sm"
-          >
-            <option value="">{dict.all_categories}</option>
-            {(categories ?? []).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <button className="bg-charcoal text-white text-sm font-semibold rounded px-4 py-2.5">
-            {dict.filter}
-          </button>
-        </form>
+        <StoreToolbar
+          action="/catalog/offers"
+          lang={lang}
+          token={token}
+          dict={dict}
+          q={sp.q}
+          category={sp.category}
+          categories={categories ?? []}
+        />
 
-        <p className="text-xs text-charcoal-light">
-          {(count ?? 0).toLocaleString()} {dict.products}
+        <p className="pt-6 pb-4 text-[13px] text-store-muted">
+          {(count ?? 0).toLocaleString("en-US")} {dict.products}
         </p>
 
         {(rows ?? []).length === 0 ? (
-          <p className="text-sm text-charcoal-light bg-white border border-neutral-border rounded-lg p-6 text-center">
-            {dict.no_offers}
-          </p>
+          <StoreEmpty text={dict.no_offers} />
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-            {(rows ?? []).map((r) => {
-              const image = imageOf(r.product_id);
-              const offerPrice = Number(r.offer_price);
-              return (
-                <div
-                  key={r.product_id}
-                  className="bg-white border border-neutral-border rounded-lg overflow-hidden flex flex-col relative"
-                >
-                  <Link
-                    href={`/catalog/p/${encodeURIComponent(r.sku)}${catalogQuery(lang, token, baseExtra)}`}
-                    className="block"
-                  >
-                    <div className="aspect-square bg-neutral-bg flex items-center justify-center overflow-hidden">
-                      {image ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={image}
-                          alt={r.product_name}
-                          className="w-full h-full object-contain"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <span className="display text-2xl font-black text-neutral-border">
-                          T
-                        </span>
-                      )}
-                    </div>
-                  </Link>
-                  <div className="p-2.5 flex flex-col gap-1 flex-1">
-                    <Link
-                      href={`/catalog/p/${encodeURIComponent(r.sku)}${catalogQuery(lang, token, baseExtra)}`}
-                      className="text-sm font-medium leading-snug line-clamp-2 hover:text-tronic-red"
-                    >
-                      {r.product_name}
-                    </Link>
-                    <p className="text-[11px] text-charcoal-light font-mono">{r.sku}</p>
-                    <p className="text-sm font-bold text-tronic-red">
-                      {offerPrice.toLocaleString()} {r.currency}
-                    </p>
-                    {r.ends_at && (
-                      <p className="text-[11px] text-charcoal-light">
-                        {dict.offer_valid_until}{" "}
-                        {new Date(r.ends_at).toLocaleDateString()}
-                      </p>
-                    )}
-                    <div className="mt-auto pt-1">
-                      <AddToCartButton
-                        sku={r.sku}
-                        name={r.product_name}
-                        price={offerPrice}
-                        currency={r.currency}
-                        imageUrl={image}
-                        label={dict.add_to_cart}
-                        addedLabel={dict.in_cart}
-                      />
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <StoreGrid>
+            {(rows ?? []).map((r) => (
+              <ProductCard
+                key={r.product_id}
+                href={`/catalog/p/${encodeURIComponent(r.sku)}${catalogQuery(lang, token, baseExtra)}`}
+                name={r.product_name}
+                sku={r.sku}
+                image={imageOf(r.product_id)}
+                price={Number(r.offer_price)}
+                currency={r.currency}
+                offer
+                note={
+                  r.ends_at
+                    ? `${dict.offer_valid_until} ${new Date(r.ends_at).toLocaleDateString("en-GB")}`
+                    : null
+                }
+                dict={dict}
+              />
+            ))}
+          </StoreGrid>
         )}
 
-        {totalPages > 1 && (
-          <div className="flex items-center justify-center gap-2 text-sm py-2">
-            {page > 1 && (
-              <Link
-                href={`/catalog/offers${catalogQuery(lang, token, { ...baseExtra, page: String(page - 1) })}`}
-                className="border border-neutral-border bg-white rounded px-3 py-1.5"
-              >
-                ←
-              </Link>
-            )}
-            <span className="text-charcoal-light">
-              {page} / {totalPages}
-            </span>
-            {page < totalPages && (
-              <Link
-                href={`/catalog/offers${catalogQuery(lang, token, { ...baseExtra, page: String(page + 1) })}`}
-                className="border border-neutral-border bg-white rounded px-3 py-1.5"
-              >
-                →
-              </Link>
-            )}
-          </div>
-        )}
+        <StorePagination
+          page={page}
+          totalPages={totalPages}
+          hrefFor={(n) =>
+            `/catalog/offers${catalogQuery(lang, token, { ...baseExtra, page: String(n) })}`
+          }
+        />
 
-        <p className="text-[11px] text-charcoal-light text-center pb-4">
-          {dict.offer_price_note}.
-        </p>
+        <StoreFootnote text={dict.offer_price_note} />
       </main>
     </>
   );
