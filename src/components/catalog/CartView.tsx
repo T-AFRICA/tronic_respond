@@ -5,7 +5,7 @@ import Link from "next/link";
 import {
   Minus,
   Plus,
-  Trash2,
+  X,
   User,
   Phone,
   Building2,
@@ -301,9 +301,9 @@ export function CartView({
                       onClick={() => removeFromCart(item.sku)}
                       aria-label={dict.remove}
                       title={dict.remove}
-                      className="shrink-0 -mr-1.5 -mt-1 inline-flex h-8 w-8 items-center justify-center rounded-full text-store-muted hover:text-tronic-red hover:bg-black/[0.04]"
+                      className="shrink-0 -mr-1.5 -mt-1 inline-flex h-8 w-8 items-center justify-center rounded-full text-tronic-red bg-tronic-red-soft hover:bg-tronic-red hover:text-white"
                     >
-                      <Trash2 size={15} />
+                      <X size={16} strokeWidth={2.5} />
                     </button>
                   </div>
 
