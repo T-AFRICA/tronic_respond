@@ -91,10 +91,11 @@ export function AddToCartButton({
   useEffect(() => {
     const update = () => setAdded(readCart().some((i) => i.sku === sku));
     update();
-    const raf = requestAnimationFrame(() => setReady(true));
+    // Wait until the synced colour has been painted before re-enabling it.
+    const timer = setTimeout(() => setReady(true), 150);
     const off = onCartChange(update);
     return () => {
-      cancelAnimationFrame(raf);
+      clearTimeout(timer);
       off();
     };
   }, [sku]);

@@ -3,7 +3,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Filter } from "lucide-react";
 import { AddToCartButton } from "@/components/catalog/CartWidgets";
 import { ProductSearchBox } from "@/components/search/ProductSearchBox";
 import type { CatalogDict, CatalogLang } from "@/lib/catalog/i18n";
-import { formatAmount, splitProductName } from "@/lib/catalog/format";
+import { formatAmount, titleCase } from "@/lib/catalog/format";
 
 /** Page container shared by every catalog page (and the nav bar). */
 export const storeContainer = "max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8";
@@ -125,7 +125,7 @@ export function ProductCard({
   href,
   name,
   sku,
-  meta,
+  meta: _meta,
   image,
   price,
   currency,
@@ -145,8 +145,9 @@ export function ProductCard({
   note?: string | null;
   dict: CatalogDict;
 }) {
-  const { title, rating, colour } = splitProductName(name, sku);
-  const specs = [rating, colour, meta].filter(Boolean).join(" · ");
+  // Card shows the product name as stored (re-cased only); no separate
+  // spec/colour row.
+  const title = titleCase(name);
   return (
     <div className="group flex flex-col rounded-2xl bg-white overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] transition-shadow duration-300 ease-out">
       <Link href={href} className="block" tabIndex={-1} aria-hidden>
@@ -166,21 +167,21 @@ export function ProductCard({
       </Link>
 
       <div className="flex flex-1 flex-col px-3 sm:px-4 pt-3 pb-3 sm:pb-4">
-        <Link
-          href={href}
-          title={title}
-          className="text-[14px] sm:text-[16px] font-bold leading-[1.3] text-store-ink line-clamp-3 hover:text-tronic-red"
-        >
-          {title}
-        </Link>
-        {specs && (
+        {/* Name + SKU sit together; the block reserves two name lines so
+            every card has the same height and the spare room falls above
+            the price, not between name and SKU. */}
+        <div className="min-h-[calc(2.6*var(--name-size)+1.75em)] [--name-size:14px] sm:[--name-size:16px]">
+          <Link
+            href={href}
+            title={title}
+            className="text-[14px] sm:text-[16px] font-bold leading-[1.3] text-store-ink line-clamp-2 hover:text-tronic-red"
+          >
+            {title}
+          </Link>
           <p className="mt-1 text-[12.5px] sm:text-[13.5px] text-store-muted truncate">
-            {specs}
+            {dict.sku}: {sku}
           </p>
-        )}
-        <p className="mt-0.5 text-[12.5px] sm:text-[13.5px] text-store-muted truncate">
-          {dict.sku}: {sku}
-        </p>
+        </div>
         {note && (
           <p className="mt-0.5 text-[12px] text-store-muted">{note}</p>
         )}

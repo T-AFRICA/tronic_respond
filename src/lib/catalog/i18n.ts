@@ -8,7 +8,7 @@ export type CatalogLang = "en" | "sw";
 
 const dict = {
   en: {
-    title: "Product Catalog",
+    title: "TRONIC Exclusive Offers",
     tagline: "Faster responses. Smarter sales.",
     search_placeholder: "Search by name, SKU or model…",
     all_categories: "All categories",
@@ -80,7 +80,7 @@ const dict = {
     notes_placeholder: "Anything our sales team should know",
   },
   sw: {
-    title: "Katalogi ya Bidhaa",
+    title: "Ofa Maalum za TRONIC",
     tagline: "Majibu ya haraka. Mauzo bora.",
     search_placeholder: "Tafuta kwa jina, SKU au modeli…",
     all_categories: "Aina zote",

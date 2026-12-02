@@ -87,7 +87,7 @@ export default async function CatalogPage({
       <CatalogHeader lang={lang} dict={dict} token={token} />
 
       <main className={storeContainer}>
-        <StoreHeading title={dict.title} subtitle={dict.tagline} />
+        <StoreHeading title={dict.title} />
 
         <StoreToolbar
           action="/catalog"
