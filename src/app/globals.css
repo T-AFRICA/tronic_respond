@@ -19,7 +19,7 @@
   /* Public catalog ("store") palette */
   --color-store-bg: #f5f5f7;
   --color-store-ink: #1d1d1f;
-  --color-store-muted: #86868b;
+  --color-store-muted: #6e6e73;
   --color-store-line: #d2d2d7;
 
   /* Brand spec: Myriad Pro primary (nav, body, buttons, dashboard UI);
@@ -269,6 +269,10 @@ table.data-table {
   outline: 2px solid rgba(214, 0, 28, 0.55);
   outline-offset: 2px;
   border-radius: revert-layer;
+}
+/* Controls on the red nav bar need a white ring to stay visible */
+.store .on-red :is(button, a):focus-visible {
+  outline-color: rgba(255, 255, 255, 0.9);
 }
 .store :is(input, select, textarea):focus-visible {
   outline: none;

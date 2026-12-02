@@ -9,7 +9,7 @@ import {
 } from "@/components/catalog/CatalogHeader";
 import { AddToCartButton } from "@/components/catalog/CartWidgets";
 import { storeContainer } from "@/components/catalog/StoreParts";
-import { formatAmount, titleCase } from "@/lib/catalog/format";
+import { formatAmount, splitProductName } from "@/lib/catalog/format";
 
 export const dynamic = "force-dynamic";
 
@@ -100,7 +100,8 @@ export default async function CatalogProductPage({
     },
   ];
 
-  const name = titleCase(product.name);
+  const { title: name, rating, colour } = splitProductName(product.name, product.sku);
+  const specLine = [rating, colour].filter(Boolean).join(" · ");
   // Many imported descriptions just repeat the product name — skip those.
   const description =
     product.description &&
@@ -166,7 +167,12 @@ export default async function CatalogProductPage({
               <h1 className="display text-[26px] sm:text-[34px] leading-[1.12] text-store-ink">
                 {name}
               </h1>
-              <p className="mt-2 text-[14px] text-store-muted">{product.sku}</p>
+              {specLine && (
+                <p className="mt-2 text-[16px] text-store-ink">{specLine}</p>
+              )}
+              <p className="mt-1 text-[14px] text-store-muted">
+                {dict.sku}: {product.sku}
+              </p>
             </div>
 
             {price && (

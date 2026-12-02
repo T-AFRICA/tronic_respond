@@ -11,7 +11,7 @@ import { verifyCatalogToken } from "@/lib/catalog/links";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Your Selection — TRONIC" };
+export const metadata = { title: "Your Items — TRONIC" };
 
 export default async function CatalogCartPage({
   searchParams,

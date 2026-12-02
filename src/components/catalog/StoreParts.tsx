@@ -1,14 +1,14 @@
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Filter } from "lucide-react";
 import { AddToCartButton } from "@/components/catalog/CartWidgets";
 import { ProductSearchBox } from "@/components/search/ProductSearchBox";
 import type { CatalogDict, CatalogLang } from "@/lib/catalog/i18n";
-import { formatAmount, titleCase } from "@/lib/catalog/format";
+import { formatAmount, splitProductName } from "@/lib/catalog/format";
 
-/** Page container shared by every catalog page. */
-export const storeContainer = "max-w-[1180px] mx-auto px-4 sm:px-6";
+/** Page container shared by every catalog page (and the nav bar). */
+export const storeContainer = "max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8";
 
-/** Large page heading block (Arial Black title + quiet supporting line). */
+/** Page heading: Arial Black title + quiet supporting line. */
 export function StoreHeading({
   title,
   subtitle,
@@ -19,19 +19,40 @@ export function StoreHeading({
   aside?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pt-8 sm:pt-12 pb-6 sm:pb-8">
+    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pt-5 sm:pt-7 pb-4 sm:pb-5">
       <div className="min-w-0">
-        <h1 className="display text-[28px] sm:text-[40px] leading-[1.08] text-store-ink">
+        <h1 className="display text-[24px] sm:text-[28px] lg:text-[32px] leading-[1.15] text-store-ink">
           {title}
         </h1>
         {subtitle && (
-          <p className="mt-2 text-[15px] sm:text-[19px] text-store-muted leading-snug">
+          <p className="mt-1 text-[14px] sm:text-[17px] text-store-muted leading-snug">
             {subtitle}
           </p>
         )}
       </div>
       {aside}
     </div>
+  );
+}
+
+/** "98 products" line above the grid. */
+export function StoreCount({
+  count,
+  label,
+  children,
+}: {
+  count: number;
+  label: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <p className="pt-4 sm:pt-5 pb-3 sm:pb-4 text-[14px] sm:text-[15px] text-store-ink">
+      <span className="font-bold tabular-nums">
+        {count.toLocaleString("en-US")}
+      </span>{" "}
+      {label}
+      {children}
+    </p>
   );
 }
 
@@ -56,7 +77,10 @@ export function StoreToolbar({
   categories: { id: string; name: string }[];
 }) {
   return (
-    <form action={action} className="flex flex-wrap gap-2.5">
+    <form
+      action={action}
+      className="grid grid-cols-[1fr_auto] lg:grid-cols-[minmax(0,1fr)_minmax(220px,320px)_auto] gap-2.5 sm:gap-3"
+    >
       {lang === "sw" && <input type="hidden" name="lang" value="sw" />}
       {token && <input type="hidden" name="t" value={token} />}
       {skus && <input type="hidden" name="skus" value={skus} />}
@@ -64,16 +88,17 @@ export function StoreToolbar({
         scope="catalog"
         defaultValue={q ?? ""}
         placeholder={dict.search_placeholder}
-        className="flex-1 basis-full sm:basis-auto min-w-0 sm:min-w-64"
-        iconClassName="left-4"
-        inputClassName="w-full h-11 rounded-full bg-white border border-transparent pl-11 pr-10 text-[15px] text-store-ink placeholder:text-store-muted shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
+        className="col-span-2 lg:col-span-1 min-w-0"
+        iconClassName="left-3.5"
+        inputClassName="w-full h-11 sm:h-12 rounded-xl bg-white border border-store-line hover:border-[#b9b9c0] pl-11 pr-10 text-[15px] sm:text-[16px] text-store-ink placeholder:text-store-muted"
         linkParams={{ lang: lang === "sw" ? "sw" : undefined, t: token }}
       />
-      <div className="relative flex-1 sm:flex-none">
+      <div className="relative min-w-0">
         <select
           name="category"
           defaultValue={category ?? ""}
-          className="appearance-none w-full sm:w-auto h-11 rounded-full bg-white border border-transparent pl-4 pr-10 text-[15px] text-store-ink shadow-[0_1px_3px_rgba(0,0,0,0.06)] cursor-pointer"
+          aria-label={dict.all_categories}
+          className="appearance-none w-full h-11 sm:h-12 rounded-xl bg-white border border-store-line hover:border-[#b9b9c0] pl-4 pr-10 text-[15px] sm:text-[16px] text-store-ink cursor-pointer truncate"
         >
           <option value="">{dict.all_categories}</option>
           {categories.map((c) => (
@@ -83,11 +108,12 @@ export function StoreToolbar({
           ))}
         </select>
         <ChevronDown
-          size={16}
-          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-store-muted pointer-events-none"
+          size={18}
+          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-store-ink pointer-events-none"
         />
       </div>
-      <button className="h-11 rounded-full bg-store-ink hover:bg-black text-white text-[15px] font-semibold px-6">
+      <button className="inline-flex items-center justify-center gap-2 h-11 sm:h-12 rounded-xl bg-[#1d1d1f] hover:bg-black text-white text-[15px] sm:text-[16px] font-semibold px-5 sm:px-8">
+        <Filter size={17} strokeWidth={2} aria-hidden />
         {dict.filter}
       </button>
     </form>
@@ -103,7 +129,6 @@ export function ProductCard({
   image,
   price,
   currency,
-  offer = false,
   note,
   dict,
 }: {
@@ -115,22 +140,23 @@ export function ProductCard({
   image: string | null;
   price: number | null;
   currency: string;
-  /** Offer prices are shown in TRONIC red. */
+  /** Offer listing (prices stay carbon black; the note carries the offer). */
   offer?: boolean;
   note?: string | null;
   dict: CatalogDict;
 }) {
-  const display = titleCase(name);
+  const { title, rating, colour } = splitProductName(name, sku);
+  const specs = [rating, colour, meta].filter(Boolean).join(" · ");
   return (
-    <div className="group flex flex-col rounded-[18px] bg-white overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_34px_rgba(0,0,0,0.09)] hover:-translate-y-0.5 transition-[box-shadow,transform] duration-300 ease-out">
+    <div className="group flex flex-col rounded-2xl bg-white overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] transition-shadow duration-300 ease-out">
       <Link href={href} className="block" tabIndex={-1} aria-hidden>
-        <div className="aspect-square flex items-center justify-center p-5 sm:p-8">
+        <div className="aspect-[4/3] flex items-center justify-center px-3 pt-3 sm:px-4 sm:pt-4 overflow-hidden">
           {image ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={image}
               alt=""
-              className="max-h-full max-w-full object-contain group-hover:scale-110 transition-transform duration-500 ease-out"
+              className="h-full w-full object-contain group-hover:scale-110 transition-transform duration-500 ease-out"
               loading="lazy"
             />
           ) : (
@@ -139,34 +165,34 @@ export function ProductCard({
         </div>
       </Link>
 
-      <div className="flex flex-1 flex-col px-4 sm:px-5 pb-4 sm:pb-5">
+      <div className="flex flex-1 flex-col px-3 sm:px-4 pt-3 pb-3 sm:pb-4">
         <Link
           href={href}
-          className="text-[14px] sm:text-[16px] font-semibold leading-[1.3] text-store-ink line-clamp-2 min-h-[2.6em] hover:text-tronic-red"
+          title={title}
+          className="text-[14px] sm:text-[16px] font-bold leading-[1.3] text-store-ink line-clamp-3 hover:text-tronic-red"
         >
-          {display}
+          {title}
         </Link>
-        <p className="mt-1 text-[12px] text-store-muted truncate">
-          {sku}
-          {meta ? ` · ${meta}` : ""}
+        {specs && (
+          <p className="mt-1 text-[12.5px] sm:text-[13.5px] text-store-muted truncate">
+            {specs}
+          </p>
+        )}
+        <p className="mt-0.5 text-[12.5px] sm:text-[13.5px] text-store-muted truncate">
+          {dict.sku}: {sku}
         </p>
         {note && (
           <p className="mt-0.5 text-[12px] text-store-muted">{note}</p>
         )}
 
-        <div className="mt-auto pt-3 sm:pt-4">
-          {price !== null && (
-            <p
-              className={`mb-3 text-[15px] sm:text-[17px] tabular-nums ${
-                offer ? "text-tronic-red font-semibold" : "text-store-ink"
-              }`}
-            >
-              {formatAmount(price)}{" "}
-              <span className="text-[12px] text-store-muted font-normal">
-                {currency}
-              </span>
-            </p>
-          )}
+        <div className="mt-auto pt-2">
+          <p className="mb-2.5 sm:mb-3 min-h-[1.4em] text-[16px] sm:text-[19px] font-bold leading-tight text-store-ink tabular-nums">
+            {price !== null && (
+              <>
+                {formatAmount(price)} {currency}
+              </>
+            )}
+          </p>
           <AddToCartButton
             sku={sku}
             name={name}
@@ -184,7 +210,7 @@ export function ProductCard({
 
 export function StoreGrid({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-2.5 sm:gap-4">
       {children}
     </div>
   );

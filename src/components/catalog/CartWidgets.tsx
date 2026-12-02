@@ -29,35 +29,33 @@ export function CartBadge({
   return (
     <Link
       href={href}
-      className="inline-flex items-center gap-1.5 sm:gap-3 h-9 px-2.5 sm:px-3 rounded-full text-[13px] text-store-ink/80 hover:text-store-ink hover:bg-black/[0.04]"
+      className="group inline-flex items-center gap-2 sm:gap-2.5 h-10 text-[14px] sm:text-[16px] font-semibold text-white"
       title={label}
       aria-label={count > 0 ? `${label} (${count})` : label}
     >
-      <span className="relative inline-flex">
-        <svg
-          className="h-[17px] w-[17px] shrink-0"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
+      <svg
+        className="h-5 w-5 sm:h-[22px] sm:w-[22px] shrink-0 group-hover:opacity-80"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+      >
+        <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+        <path d="M3 6h18" />
+        <path d="M16 10a4 4 0 0 1-8 0" />
+      </svg>
+      <span className="hidden sm:inline group-hover:opacity-80">{label}</span>
+      {count > 0 && (
+        <span
+          key={count}
+          className="store-check min-w-6 h-6 px-1.5 rounded-full bg-white text-tronic-red text-[13px] font-bold leading-none inline-flex items-center justify-center tabular-nums"
         >
-          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
-          <path d="M3 6h18" />
-          <path d="M16 10a4 4 0 0 1-8 0" />
-        </svg>
-        {count > 0 && (
-          <span
-            key={count}
-            className="store-check absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-tronic-red text-white text-[10px] font-semibold leading-none inline-flex items-center justify-center tabular-nums ring-2 ring-white"
-          >
-            {count}
-          </span>
-        )}
-      </span>
-      <span className="hidden sm:inline">{label}</span>
+          {count}
+        </span>
+      )}
     </Link>
   );
 }
@@ -86,14 +84,25 @@ export function AddToCartButton({
 }) {
   const [added, setAdded] = useState(false);
   const [qty, setQty] = useState(1);
+  // The saved selection is read after hydration; skip the colour transition
+  // for that first sync so "Added" doesn't fade in from red on page load.
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const update = () => setAdded(readCart().some((i) => i.sku === sku));
     update();
-    return onCartChange(update);
+    const raf = requestAnimationFrame(() => setReady(true));
+    const off = onCartChange(update);
+    return () => {
+      cancelAnimationFrame(raf);
+      off();
+    };
   }, [sku]);
 
-  const size = withQty ? "h-11 text-[15px]" : "h-9 text-[13px]";
+  // Cards: compact 8px-radius block button. Detail page: pill next to qty.
+  const size = withQty
+    ? "h-11 text-[15px] rounded-full"
+    : "h-10 text-[13px] sm:text-[14px] rounded-lg";
 
   return (
     <div className="flex items-center gap-2.5">
@@ -135,17 +144,21 @@ export function AddToCartButton({
         onClick={() =>
           addToCart({ sku, name, price, currency, image_url: imageUrl }, qty)
         }
-        className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-4 font-semibold active:scale-[0.97] ${size} ${
+        style={ready ? undefined : { transition: "none" }}
+        className={`flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 px-3 font-bold active:scale-[0.97] ${size} ${
           added
-            ? "bg-black/[0.05] text-store-ink hover:bg-black/[0.08]"
+            ? "bg-[#e8e8ed] text-store-ink hover:bg-[#dcdce1]"
             : "bg-tronic-red text-white hover:bg-tronic-red-dark"
         }`}
       >
         {added ? (
           <>
-            <span className="store-check inline-flex h-4 w-4 items-center justify-center rounded-full bg-tronic-red text-white">
-              <Check size={11} strokeWidth={3.5} />
-            </span>
+            <Check
+              size={16}
+              strokeWidth={3}
+              className={`shrink-0 ${ready ? "store-check" : ""}`}
+              aria-hidden
+            />
             {addedLabel}
           </>
         ) : (

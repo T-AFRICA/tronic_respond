@@ -7,6 +7,7 @@ import {
 } from "@/components/catalog/CatalogHeader";
 import {
   ProductCard,
+  StoreCount,
   StoreEmpty,
   StoreFootnote,
   StoreGrid,
@@ -99,8 +100,7 @@ export default async function CatalogPage({
           categories={categories ?? []}
         />
 
-        <p className="pt-6 pb-4 text-[13px] text-store-muted">
-          {(count ?? 0).toLocaleString("en-US")} {dict.products}
+        <StoreCount count={count ?? 0} label={dict.products}>
           {sp.skus && (
             <>
               {" · "}
@@ -112,7 +112,7 @@ export default async function CatalogPage({
               </Link>
             </>
           )}
-        </p>
+        </StoreCount>
 
         {(products ?? []).length === 0 ? (
           <StoreEmpty text={dict.no_products} />
