@@ -474,7 +474,7 @@ export function CartView({
             type="button"
             onClick={submit}
             disabled={pending || !canSubmit}
-            className={`${primaryPill} w-full h-12 text-[15px] active:scale-[0.98] disabled:bg-black/[0.08] disabled:text-store-muted disabled:cursor-not-allowed disabled:active:scale-100`}
+            className={`${primaryPill} w-full h-12 text-[15px] active:scale-[0.98] disabled:hover:bg-tronic-red disabled:cursor-not-allowed disabled:active:scale-100`}
           >
             {pending ? dict.submitting : dict.submit_request}
           </button>
