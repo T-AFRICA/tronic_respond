@@ -257,11 +257,16 @@ table.data-table {
    border-radius back to the Tailwind utilities (pills, rounded cards).
    ========================================================================== */
 .store {
-  font-family: "Myriad Pro", -apple-system, BlinkMacSystemFont,
-    var(--font-inter), "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-montserrat), -apple-system, BlinkMacSystemFont,
+    "Segoe UI", system-ui, sans-serif;
   background: var(--color-store-bg);
   color: var(--color-store-ink);
   letter-spacing: -0.01em;
+}
+.store .display {
+  font-family: var(--font-montserrat), sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.025em;
 }
 .store :is(button, input, select, textarea, a) {
   border-radius: revert-layer;

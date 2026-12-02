@@ -1,4 +1,12 @@
 import type { Metadata } from "next";
+import { Montserrat } from "next/font/google";
+
+const montserrat = Montserrat({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-montserrat",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "TRONIC Product Catalog",
@@ -16,5 +24,9 @@ export default function CatalogLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <div className="store min-h-screen">{children}</div>;
+  return (
+    <div className={`store min-h-screen ${montserrat.variable}`}>
+      {children}
+    </div>
+  );
 }
