@@ -381,7 +381,7 @@ export function CartView({
           <ol className="grid gap-3 sm:grid-cols-3">
             {[dict.step_send, dict.step_confirm, dict.step_quote].map((s, i) => (
               <li key={s} className="flex items-start gap-3">
-                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-store-ink text-[12px] font-semibold text-white">
+                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-tronic-red text-[12px] font-semibold text-white">
                   {i + 1}
                 </span>
                 <span className="text-[13px] leading-snug text-store-muted pt-[3px]">
