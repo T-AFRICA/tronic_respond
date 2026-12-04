@@ -210,7 +210,7 @@ export async function renderQuotationPdf(input: {
   const nameWidth = col.qtyR - 30 - col.name;
 
   const drawTableHeader = () => {
-    page.drawRectangle({ x: M, y: y - 7, width: RIGHT - M, height: 22, color: INK });
+    page.drawRectangle({ x: M, y: y - 7, width: RIGHT - M, height: 22, color: RED });
     draw("#", col.no, 7.5, bold, WHITE);
     draw("SKU", col.sku, 7.5, bold, WHITE);
     draw("DESCRIPTION", col.name, 7.5, bold, WHITE);
@@ -279,12 +279,21 @@ export async function renderQuotationPdf(input: {
   const units = items.reduce((acc, i) => acc + Number(i.quantity), 0);
   draw(`${items.length} item${items.length === 1 ? "" : "s"} · ${units} unit${units === 1 ? "" : "s"}`, M, 8.5, font, MUTED);
 
-  totalRow("Subtotal", `${num(q.subtotal)} ${q.currency}`);
-  if (Number(q.discount_total) > 0) totalRow("Discount", `-${num(q.discount_total)} ${q.currency}`);
-  if (Number(q.tax_total) > 0) totalRow("Tax", `${num(q.tax_total)} ${q.currency}`);
-  if (Number(q.delivery_charge) > 0) totalRow("Delivery", `${num(q.delivery_charge)} ${q.currency}`);
-
-  y -= 14;
+  // Only the grand total, unless discounts / tax / delivery change it —
+  // then show the breakdown that explains the difference.
+  const adjusted =
+    Number(q.discount_total) > 0 ||
+    Number(q.tax_total) > 0 ||
+    Number(q.delivery_charge) > 0;
+  if (adjusted) {
+    totalRow("Subtotal", `${num(q.subtotal)} ${q.currency}`);
+    if (Number(q.discount_total) > 0) totalRow("Discount", `-${num(q.discount_total)} ${q.currency}`);
+    if (Number(q.tax_total) > 0) totalRow("Tax", `${num(q.tax_total)} ${q.currency}`);
+    if (Number(q.delivery_charge) > 0) totalRow("Delivery", `${num(q.delivery_charge)} ${q.currency}`);
+    y -= 14;
+  } else {
+    y -= 2;
+  }
   page.drawRectangle({ x: tLabel - 12, y: y - 9, width: RIGHT - tLabel + 12, height: 28, color: RED });
   draw("GRAND TOTAL", tLabel, 10, bold, WHITE);
   drawRight(`${num(q.grand_total)} ${q.currency}`, tValR, 12, bold, WHITE);

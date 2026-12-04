@@ -65,9 +65,6 @@ export default async function LoginPage({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/tronic-logo.webp" alt="TRONIC" className="h-6 w-auto" />
           </span>
-          <span className="font-light text-lg text-white/90 tracking-wide">
-            Response
-          </span>
         </div>
 
         <div className="relative max-w-sm space-y-8">
@@ -117,19 +114,13 @@ export default async function LoginPage({
           }}
         />
         <div className="w-full max-w-sm relative">
-          <div className="mb-8 text-center lg:hidden">
-            <div className="inline-flex items-baseline gap-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/brand/tronic-logo.webp"
-                alt="TRONIC"
-                className="h-8 w-auto inline-block"
-              />
-              <span className="text-2xl font-light text-charcoal">Response</span>
-            </div>
-            <p className="mt-2 text-sm text-charcoal-light">
-              Faster Responses. Smarter Sales.
-            </p>
+          <div className="mb-8 flex justify-center lg:hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/tronic-logo.webp"
+              alt="TRONIC"
+              className="h-9 w-auto"
+            />
           </div>
 
           <form
