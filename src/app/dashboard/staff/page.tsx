@@ -5,7 +5,8 @@ import {
 } from "@/lib/supabase/server";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { isInternalStaffEmail } from "@/lib/auth/username";
-import { createStaff, setStaffActive } from "./actions";
+import Link from "next/link";
+import { createStaff, setStaffActive, updateStaff } from "./actions";
 
 export const metadata = { title: "Staff Management" };
 export const dynamic = "force-dynamic";
@@ -36,6 +37,8 @@ export default async function StaffPage({
     created?: string;
     enabled?: string;
     disabled?: string;
+    updated?: string;
+    edit?: string;
   }>;
 }) {
   const profile = await requirePermission("staff.manage");
@@ -58,6 +61,15 @@ export default async function StaffPage({
   const assignableRoles = (roles ?? []).filter(
     (r) => r.key !== "super_admin" || profile.role_key === "super_admin",
   );
+
+  const roleOf = (s: { roles: unknown }) =>
+    (Array.isArray(s.roles) ? s.roles[0] : s.roles) as
+      | { key: string; name: string }
+      | null;
+  const canEdit = (s: { roles: unknown }) =>
+    roleOf(s)?.key !== "super_admin" || profile.role_key === "super_admin";
+  const editing = (staff ?? []).find((s) => s.id === sp.edit && canEdit(s));
+  const editingSelf = editing?.id === profile.id;
 
   return (
     <div className="space-y-5 max-w-5xl">
@@ -86,10 +98,175 @@ export default async function StaffPage({
           {sp.disabled} is disabled and can no longer sign in.
         </p>
       )}
+      {sp.updated && (
+        <p className="text-sm text-green-700 bg-green-50 border border-green-200 rounded px-3 py-2">
+          Changes to <strong>{sp.updated}</strong> saved.
+        </p>
+      )}
       {sp.error && (
         <p className="text-sm text-tronic-red bg-tronic-red-soft border border-tronic-red/20 rounded px-3 py-2">
           {ERRORS[sp.error] ?? sp.error}
         </p>
+      )}
+
+      {/* ---------- Edit staff ---------- */}
+      {editing && (
+        <div
+          id="edit"
+          className="bg-white border-2 border-tronic-red/40 rounded-lg p-5 scroll-mt-4"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[15px] font-bold">
+                Edit {editing.full_name}
+                {editingSelf && (
+                  <span className="text-[var(--ink-faint)] font-normal"> (you)</span>
+                )}
+              </p>
+              <p className="text-[12.5px] text-[var(--ink-muted)] mt-0.5 mb-4">
+                Leave the password fields empty to keep the current password.
+              </p>
+            </div>
+            <Link
+              href="/dashboard/staff"
+              className="text-[12.5px] text-charcoal-light hover:text-charcoal"
+            >
+              Cancel
+            </Link>
+          </div>
+
+          <form action={updateStaff} className="space-y-3" autoComplete="off">
+            <input type="hidden" name="staff_id" value={editing.id} />
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className={LABEL} htmlFor="e_full_name">
+                  Full name
+                </label>
+                <input
+                  id="e_full_name"
+                  name="full_name"
+                  required
+                  maxLength={120}
+                  defaultValue={editing.full_name ?? ""}
+                  className={INPUT}
+                />
+              </div>
+              <div>
+                <label className={LABEL} htmlFor="e_username">
+                  Username
+                </label>
+                <input
+                  id="e_username"
+                  name="username"
+                  required
+                  minLength={3}
+                  maxLength={30}
+                  pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{2,29}"
+                  defaultValue={usernameOf.get(editing.id) ?? ""}
+                  placeholder="e.g. shabbir"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className={INPUT}
+                />
+              </div>
+              <div>
+                <label className={LABEL} htmlFor="e_email">
+                  Email <span className="text-[var(--ink-faint)]">(optional)</span>
+                </label>
+                <input
+                  id="e_email"
+                  name="email"
+                  type="email"
+                  maxLength={160}
+                  defaultValue={isInternalStaffEmail(editing.email) ? "" : editing.email ?? ""}
+                  className={INPUT}
+                />
+              </div>
+              <div>
+                <label className={LABEL} htmlFor="e_phone">
+                  Phone <span className="text-[var(--ink-faint)]">(optional)</span>
+                </label>
+                <input
+                  id="e_phone"
+                  name="phone"
+                  inputMode="tel"
+                  maxLength={20}
+                  defaultValue={editing.phone ?? ""}
+                  className={INPUT}
+                />
+              </div>
+              <div>
+                <label className={LABEL} htmlFor="e_role">
+                  Role
+                </label>
+                {editingSelf ? (
+                  <>
+                    <input type="hidden" name="role" value={roleOf(editing)?.key ?? ""} />
+                    <input
+                      id="e_role"
+                      value={roleOf(editing)?.name ?? "—"}
+                      disabled
+                      className={`${INPUT} bg-neutral-bg text-charcoal-light`}
+                    />
+                    <p className="text-[11.5px] text-[var(--ink-faint)] mt-1">
+                      You can&apos;t change your own role.
+                    </p>
+                  </>
+                ) : (
+                  <select
+                    id="e_role"
+                    name="role"
+                    required
+                    defaultValue={roleOf(editing)?.key ?? "sales_staff"}
+                    className={INPUT}
+                  >
+                    {assignableRoles.map((r) => (
+                      <option key={r.key} value={r.key}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <div className="hidden sm:block" />
+              <div>
+                <label className={LABEL} htmlFor="e_password">
+                  New password <span className="text-[var(--ink-faint)]">(optional)</span>
+                </label>
+                <PasswordInput
+                  id="e_password"
+                  name="password"
+                  minLength={10}
+                  autoComplete="new-password"
+                  className={INPUT}
+                />
+              </div>
+              <div>
+                <label className={LABEL} htmlFor="e_confirm_password">
+                  Confirm new password
+                </label>
+                <PasswordInput
+                  id="e_confirm_password"
+                  name="confirm_password"
+                  minLength={10}
+                  autoComplete="new-password"
+                  className={INPUT}
+                />
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <button className="text-sm bg-tronic-red hover:bg-tronic-red-dark text-white font-semibold rounded px-4 py-2">
+                Save changes
+              </button>
+              <Link
+                href="/dashboard/staff"
+                className="text-sm text-charcoal-light hover:text-charcoal"
+              >
+                Cancel
+              </Link>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* ---------- Add staff ---------- */}
@@ -178,8 +355,8 @@ export default async function StaffPage({
             </div>
           </div>
           <p className="text-[12px] text-[var(--ink-faint)]">
-            At least 10 characters. To reset a password later, use Settings →
-            Reset a staff password.
+            At least 10 characters. To change a password later, click Edit next to
+            the person in the list below.
           </p>
           <button className="text-sm bg-tronic-red hover:bg-tronic-red-dark text-white font-semibold rounded px-4 py-2">
             Add staff
@@ -236,6 +413,15 @@ export default async function StaffPage({
                     </span>
                   </td>
                   <td className="text-right">
+                    <div className="flex items-center justify-end gap-2">
+                    {!locked && (
+                      <Link
+                        href={`/dashboard/staff?edit=${s.id}#edit`}
+                        className="text-[12.5px] font-semibold rounded px-2.5 py-1 border border-neutral-border text-charcoal hover:border-charcoal-light"
+                      >
+                        Edit
+                      </Link>
+                    )}
                     {!isSelf && !locked && (
                       <form action={setStaffActive}>
                         <input type="hidden" name="staff_id" value={s.id} />
@@ -251,6 +437,7 @@ export default async function StaffPage({
                         </button>
                       </form>
                     )}
+                    </div>
                   </td>
                 </tr>
               );

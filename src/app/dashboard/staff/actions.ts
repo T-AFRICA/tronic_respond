@@ -139,3 +139,97 @@ export async function setStaffActive(formData: FormData) {
   revalidatePath("/dashboard/staff");
   back(`${active ? "enabled" : "disabled"}=${encodeURIComponent(target.full_name)}`);
 }
+
+/**
+ * Edit a staff member: name, username, email, phone, role and (optionally)
+ * a new password. Works on your own account too, except that you can't
+ * change your own role (prevents locking yourself out).
+ */
+export async function updateStaff(formData: FormData) {
+  const actor = await requirePermission("staff.manage");
+  const targetId = String(formData.get("staff_id") ?? "");
+  const editQs = `edit=${encodeURIComponent(targetId)}`;
+
+  const fullName = String(formData.get("full_name") ?? "").trim();
+  const username = normalizeUsername(String(formData.get("username") ?? ""));
+  const emailInput = String(formData.get("email") ?? "").trim().toLowerCase();
+  const phone = String(formData.get("phone") ?? "").trim();
+  const roleKey = String(formData.get("role") ?? "");
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm_password") ?? "");
+
+  if (!targetId) back("error=not_found");
+  if (fullName.length < 2) back(`${editQs}&error=name`);
+  if (!USERNAME_PATTERN.test(username)) back(`${editQs}&error=username`);
+  if (emailInput && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput)) {
+    back(`${editQs}&error=email`);
+  }
+  if (password && password.length < MIN_PASSWORD_LENGTH) back(`${editQs}&error=too_short`);
+  if (password !== confirm) back(`${editQs}&error=mismatch`);
+
+  const admin = createSupabaseAdminClient();
+  const { data: target } = await admin
+    .from("profiles")
+    .select("id, role_id, roles(key)")
+    .eq("id", targetId)
+    .single();
+  if (!target) back("error=not_found");
+  const currentRole = Array.isArray(target.roles) ? target.roles[0] : target.roles;
+
+  const isSelf = targetId === actor.id;
+  // Only a Super Admin can edit a Super Admin or hand out that role.
+  if (currentRole?.key === "super_admin" && actor.role_key !== "super_admin") {
+    back(`${editQs}&error=role`);
+  }
+  if (roleKey === "super_admin" && actor.role_key !== "super_admin") {
+    back(`${editQs}&error=role`);
+  }
+
+  let roleId = target.role_id;
+  if (!isSelf && roleKey && roleKey !== currentRole?.key) {
+    const { data: role } = await admin.from("roles").select("id").eq("key", roleKey).single();
+    if (!role) back(`${editQs}&error=role`);
+    roleId = role.id;
+  }
+
+  const email = emailInput || internalStaffEmail(username);
+  const { data: list } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+  const others = (list?.users ?? []).filter((u) => u.id !== targetId);
+  if (others.some((u) => String(u.user_metadata?.username ?? "").toLowerCase() === username)) {
+    back(`${editQs}&error=username_taken`);
+  }
+  if (others.some((u) => (u.email ?? "").toLowerCase() === email)) {
+    back(`${editQs}&error=email_taken`);
+  }
+
+  const authUser = (list?.users ?? []).find((u) => u.id === targetId);
+  const { error: authError } = await admin.auth.admin.updateUserById(targetId, {
+    email,
+    email_confirm: true,
+    user_metadata: { ...(authUser?.user_metadata ?? {}), username, full_name: fullName },
+    ...(password ? { password } : {}),
+  });
+  if (authError) back(`${editQs}&error=${encodeURIComponent(authError.message)}`);
+
+  const { error: profileError } = await admin
+    .from("profiles")
+    .update({ full_name: fullName, email, phone: phone || null, role_id: roleId })
+    .eq("id", targetId);
+  if (profileError) back(`${editQs}&error=${encodeURIComponent(profileError.message)}`);
+
+  await admin.from("audit_logs").insert({
+    actor_id: actor.id,
+    action: "staff.updated",
+    entity_type: "profile",
+    entity_id: targetId,
+    after: {
+      username,
+      email,
+      role: isSelf ? currentRole?.key : roleKey,
+      password_changed: Boolean(password),
+    },
+  });
+
+  revalidatePath("/dashboard/staff");
+  back(`updated=${encodeURIComponent(fullName)}`);
+}
