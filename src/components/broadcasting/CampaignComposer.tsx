@@ -9,7 +9,13 @@ import {
 
 type ProductHit = { id: string; sku: string; name: string; brand: string };
 type Segment = { id: string; name: string };
-export type TemplateOption = { name: string; body: string; isCatalog: boolean };
+export type TemplateOption = {
+  name: string;
+  body: string;
+  isCatalog: boolean;
+  /** Text of a website (URL) button, if the template has one. */
+  websiteButton?: string | null;
+};
 
 const field =
   "w-full rounded border border-neutral-border px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-tronic-red/40";
@@ -166,7 +172,11 @@ export function CampaignComposer({
                 {templates.map((t) => (
                   <option key={t.name} value={t.name}>
                     {t.name}
-                    {t.isCatalog ? "  (catalog — opens inside WhatsApp)" : ""}
+                    {t.isCatalog
+                      ? "  (WhatsApp catalog — opens inside WhatsApp)"
+                      : t.websiteButton
+                        ? `  (website — “${t.websiteButton}” opens the TRONIC offers site)`
+                        : ""}
                   </option>
                 ))}
               </select>

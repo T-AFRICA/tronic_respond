@@ -194,6 +194,23 @@ async function detectDynamicUrlButton(
   }
 }
 
+/**
+ * Does the approved template (as synced on the channel) have an IMAGE header?
+ * The live definition beats the locally recorded category, which can go
+ * stale when templates are recreated. null = listing unavailable.
+ */
+async function templateHasImageHeader(templateName: string): Promise<boolean | null> {
+  try {
+    const defs = await listChannelTemplates();
+    const def = defs.find((d) => d.name === templateName);
+    if (!def) return null;
+    const header = def.components?.find((c) => /header/i.test(c.type));
+    return /image/i.test(header?.format ?? "");
+  } catch {
+    return null;
+  }
+}
+
 async function failJob(admin: SupabaseClient, jobId: string, error: string) {
   await admin
     .from("campaign_jobs")
@@ -251,6 +268,10 @@ export async function runCampaignSendJob(campaignJobId: string): Promise<void> {
       .eq("name", campaign.template_name)
       .limit(1);
     isCatalogTemplate = templates?.[0]?.category === "catalog";
+    // Prefer the live template definition: send the image header only when
+    // the approved template actually has one.
+    const hasImageHeader = await templateHasImageHeader(campaign.template_name);
+    if (hasImageHeader !== null) isCatalogTemplate = !hasImageHeader;
     if (!templates?.length || templates[0].status !== "approved") {
       await failJob(
         admin,

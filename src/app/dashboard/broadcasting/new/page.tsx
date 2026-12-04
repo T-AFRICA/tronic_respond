@@ -21,13 +21,20 @@ export default async function NewCampaignPage() {
   try {
     templates = (await listChannelTemplates())
       .filter((t) => String(t.status).toLowerCase() === "approved")
-      .map((t) => ({
-        name: t.name,
-        body: t.components?.find((c) => c.type === "body")?.text ?? "",
-        isCatalog: JSON.stringify(t.components ?? [])
-          .toLowerCase()
-          .includes("catalog"),
-      }));
+      // Broadcasts use MARKETING templates only (not e.g. tronic_quotation).
+      .filter((t) => !/utility|authentication/i.test(t.category ?? ""))
+      .map((t) => {
+        const buttons =
+          t.components?.find((c) => /button/i.test(c.type))?.buttons ?? [];
+        return {
+          name: t.name,
+          body: t.components?.find((c) => c.type === "body")?.text ?? "",
+          // A real WhatsApp catalog button — not a website link that
+          // happens to end in /catalog.
+          isCatalog: buttons.some((b) => /catalog|mpm/i.test(b.type ?? "")),
+          websiteButton: buttons.find((b) => /url/i.test(b.type ?? ""))?.text ?? null,
+        };
+      });
   } catch {
     templates = [];
   }
