@@ -1,7 +1,9 @@
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Inbox } from "lucide-react";
+import { Inbox, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { requirePermission } from "@/lib/auth/session";
+import { hasPermission, requirePermission } from "@/lib/auth/session";
+import { ConfirmSubmit } from "@/components/ui/ConfirmSubmit";
+import { deleteRfq } from "./actions";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const metadata = { title: "Quotation Requests" };
@@ -19,16 +21,17 @@ const STATUS_BADGE: Record<string, string> = {
 export default async function RfqsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; deleted?: string; error?: string }>;
 }) {
-  await requirePermission("rfqs.read");
-  const { status } = await searchParams;
+  const profile = await requirePermission("rfqs.read");
+  const canDelete = hasPermission(profile, "rfqs.assign");
+  const { status, deleted, error } = await searchParams;
   const supabase = await createSupabaseServerClient();
 
   let query = supabase
     .from("rfqs")
     .select(
-      "id, reference, status, source, submitted_at, customer_notes, customers(full_name, whatsapp_phone), profiles!rfqs_assigned_staff_id_fkey(full_name), rfq_items(id)",
+      "id, reference, status, source, submitted_at, customer_notes, customers(full_name, whatsapp_phone), profiles!rfqs_assigned_staff_id_fkey(full_name), rfq_items(id), quotations(id)",
     )
     .order("submitted_at", { ascending: false })
     .limit(100);
@@ -53,6 +56,17 @@ export default async function RfqsPage({
           Manual RFQ
         </Link>
       </div>
+
+      {deleted && (
+        <p className="text-sm text-green-800 bg-green-50 border border-green-200 rounded px-3 py-2">
+          {deleted} was deleted.
+        </p>
+      )}
+      {error === "delete" && (
+        <p className="text-sm text-tronic-red bg-tronic-red-soft border border-tronic-red/20 rounded px-3 py-2">
+          Could not delete the request. Refresh the page and try again.
+        </p>
+      )}
 
       <div className="flex gap-2 text-sm">
         {["", "new", "assigned", "under_review", "quoted", "closed"].map((s) => (
@@ -81,12 +95,13 @@ export default async function RfqsPage({
               <th>Status</th>
               <th>Assigned to</th>
               <th>Submitted</th>
+              {canDelete && <th className="w-10" />}
             </tr>
           </thead>
           <tbody>
             {(rfqs ?? []).length === 0 && (
               <tr>
-                <td colSpan={7} className="p-0"><EmptyState icon={Inbox} title="No quotation requests yet" hint="Requests appear here when customers submit a WhatsApp cart or the catalog form - or create one manually." actionHref="/dashboard/rfqs/new" actionLabel="Manual RFQ" /></td>
+                <td colSpan={canDelete ? 8 : 7} className="p-0"><EmptyState icon={Inbox} title="No quotation requests yet" hint="Requests appear here when customers submit a WhatsApp cart or the catalog form - or create one manually." actionHref="/dashboard/rfqs/new" actionLabel="Manual RFQ" /></td>
               </tr>
             )}
             {(rfqs ?? []).map((rfq) => {
@@ -96,6 +111,7 @@ export default async function RfqsPage({
               const assignee = Array.isArray(rfq.profiles)
                 ? rfq.profiles[0]
                 : rfq.profiles;
+              const quoteCount = rfq.quotations?.length ?? 0;
               return (
                 <tr key={rfq.id}>
                   <td>
@@ -124,6 +140,24 @@ export default async function RfqsPage({
                   <td className="text-xs text-charcoal-light">
                     {new Date(rfq.submitted_at).toLocaleString()}
                   </td>
+                  {canDelete && (
+                    <td className="text-right">
+                      <form action={deleteRfq}>
+                        <input type="hidden" name="rfq_id" value={rfq.id} />
+                        <ConfirmSubmit
+                          label={`Delete ${rfq.reference}`}
+                          message={
+                            quoteCount > 0
+                              ? `Delete ${rfq.reference} and its ${quoteCount} quotation${quoteCount === 1 ? "" : "s"}? This cannot be undone.`
+                              : `Delete ${rfq.reference}? This cannot be undone.`
+                          }
+                          className="p-1.5 rounded text-charcoal-light hover:text-tronic-red hover:bg-tronic-red-soft"
+                        >
+                          <Trash2 size={15} aria-hidden />
+                        </ConfirmSubmit>
+                      </form>
+                    </td>
+                  )}
                 </tr>
               );
             })}

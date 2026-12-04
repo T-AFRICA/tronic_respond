@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth/session";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseAdminClient,
+  createSupabaseServerClient,
+} from "@/lib/supabase/server";
 
 export async function assignRfq(rfqId: string, formData: FormData) {
   const profile = await requirePermission("rfqs.assign");
@@ -136,4 +139,60 @@ export async function createQuotationFromRfq(rfqId: string) {
 
   revalidatePath("/dashboard/quotations");
   redirect(`/dashboard/quotations/${quotation.id}`);
+}
+
+/**
+ * Permanently delete a quotation request. Its items go with it (cascade), and
+ * any quotations made from it are deleted too (their items, versions and
+ * approvals cascade; WhatsApp message logs keep the text but lose the link).
+ * Managers and admins only. Every delete is written to the audit log.
+ */
+export async function deleteRfq(formData: FormData) {
+  const profile = await requirePermission("rfqs.assign");
+  const rfqId = String(formData.get("rfq_id") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(rfqId)) redirect("/dashboard/rfqs?error=delete");
+
+  const admin = createSupabaseAdminClient();
+  const { data: rfq } = await admin
+    .from("rfqs")
+    .select("id, reference, customer_id, status, quotations(id, reference, status)")
+    .eq("id", rfqId)
+    .maybeSingle();
+  if (!rfq) redirect("/dashboard/rfqs?error=delete");
+
+  const quotations = (rfq.quotations ?? []) as {
+    id: string;
+    reference: string;
+    status: string;
+  }[];
+  if (quotations.length > 0) {
+    const { error: qErr } = await admin
+      .from("quotations")
+      .delete()
+      .in(
+        "id",
+        quotations.map((q) => q.id),
+      );
+    if (qErr) redirect("/dashboard/rfqs?error=delete");
+  }
+
+  const { error } = await admin.from("rfqs").delete().eq("id", rfqId);
+  if (error) redirect("/dashboard/rfqs?error=delete");
+
+  await admin.from("audit_logs").insert({
+    actor_id: profile.id,
+    action: "rfq.deleted",
+    entity_type: "rfq",
+    entity_id: rfqId,
+    before: {
+      reference: rfq.reference,
+      customer_id: rfq.customer_id,
+      status: rfq.status,
+      quotations: quotations.map((q) => ({ reference: q.reference, status: q.status })),
+    },
+  });
+
+  revalidatePath("/dashboard/rfqs");
+  revalidatePath("/dashboard/quotations");
+  redirect(`/dashboard/rfqs?deleted=${encodeURIComponent(rfq.reference)}`);
 }
