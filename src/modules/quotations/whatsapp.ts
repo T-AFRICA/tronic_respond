@@ -45,15 +45,22 @@ function describe(def: ChannelTemplate, channelId: number): QuotationTemplate {
 export async function findQuotationTemplate(
   preferredChannelId: number,
 ): Promise<QuotationTemplate | null> {
-  const name = respondIoConfig.quotationTemplateName();
+  // The approved template on the Broadcasting channel is spelled
+  // "tronic_qoutation"; approved names can't be edited, so accept both.
+  const names = [
+    respondIoConfig.quotationTemplateName(),
+    "tronic_quotation",
+    "tronic_qoutation",
+  ];
   const fallback = Number(respondIoConfig.channelId());
   const channels = [...new Set([preferredChannelId, fallback])];
   for (const channelId of channels) {
     try {
       const defs = await listChannelTemplates(channelId);
-      const def = defs.find(
-        (d) => d.name === name && /approved/i.test(d.status ?? ""),
-      );
+      const approved = defs.filter((d) => /approved/i.test(d.status ?? ""));
+      const def = names
+        .map((n) => approved.find((d) => d.name === n))
+        .find(Boolean);
       if (def) return describe(def, channelId);
     } catch {
       // channel listing failed — try the next one
