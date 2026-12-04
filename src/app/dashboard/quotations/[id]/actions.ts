@@ -317,7 +317,7 @@ export async function generatePdf(quotationId: string) {
 
   const { data: q } = await supabase
     .from("quotations")
-    .select("*, quotation_items(*), customers(full_name, company_name, whatsapp_phone, email)")
+    .select("*, quotation_items(*), customers(full_name, company_name, whatsapp_phone, email), preparer:profiles!quotations_prepared_by_fkey(full_name)")
     .eq("id", quotationId)
     .single();
   if (!q) redirect("/dashboard/quotations");
@@ -327,7 +327,11 @@ export async function generatePdf(quotationId: string) {
   }
 
   const customer = Array.isArray(q.customers) ? q.customers[0] : q.customers;
-  const pdfBytes = await renderQuotationPdf({ quotation: q, customer });
+  const pdfBytes = await renderQuotationPdf({
+    quotation: q,
+    customer,
+    preparedBy: (Array.isArray(q.preparer) ? q.preparer[0] : q.preparer)?.full_name ?? null,
+  });
 
   const admin = createSupabaseAdminClient();
   const storagePath = `${q.reference}/v${q.version}.pdf`;

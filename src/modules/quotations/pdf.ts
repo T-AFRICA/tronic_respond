@@ -1,6 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { TRONIC_LOGO_PNG_BASE64 } from "@/modules/quotations/logo";
 import { titleCase } from "@/lib/catalog/format";
+import { COMPANY, amountInWords } from "@/modules/quotations/company";
 
 /**
  * Branded TRONIC quotation PDF (pdf-lib — pure JS, serverless-safe).
@@ -19,7 +20,7 @@ const WHITE = rgb(1, 1, 1);
 const A4: [number, number] = [595.28, 841.89];
 const M = 40; // page margin
 const RIGHT = A4[0] - M;
-const BOTTOM_LIMIT = 92; // keep clear of the footer
+const BOTTOM_LIMIT = 76; // keep clear of the footer
 
 type QuotationItemRow = {
   sku: string;
@@ -72,8 +73,10 @@ const dateText = (value: string) =>
 export async function renderQuotationPdf(input: {
   quotation: QuotationRow;
   customer: CustomerRow;
+  /** Name of the staff member who prepared it (shown in "Prepared by"). */
+  preparedBy?: string | null;
 }): Promise<Uint8Array> {
-  const { quotation: q, customer } = input;
+  const { quotation: q, customer, preparedBy } = input;
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -136,6 +139,17 @@ export async function renderQuotationPdf(input: {
       y -= 16;
       drawRight(`${q.reference}  ·  Version ${q.version}`, RIGHT, 9.5, font, MUTED);
       y = top - logoH - 16;
+      draw(COMPANY.legalName, M, 9, bold, INK);
+      y -= 10.5;
+      for (const line of [
+        COMPANY.address,
+        `PHONE: ${COMPANY.phones.join("  |  ")}`,
+        `WEBSITE: ${COMPANY.website}   |   TIN: ${COMPANY.tin}   |   VRN: ${COMPANY.vrn}`,
+      ]) {
+        draw(line, M, 7, font, MUTED);
+        y -= 9.5;
+      }
+      y -= 2;
     } else {
       y = top - 14;
       drawRight(`Quotation ${q.reference} (continued)`, RIGHT, 9, font, MUTED);
@@ -172,11 +186,18 @@ export async function renderQuotationPdf(input: {
   }
   const leftBottom = y;
 
+  // No date set: valid for the standard number of days from issue.
+  const validUntil =
+    q.valid_until ??
+    new Date(
+      new Date(q.created_at).getTime() + COMPANY.defaultValidityDays * 86_400_000,
+    ).toISOString();
+
   // Right panel: key facts in a light box.
   const facts: [string, string][] = [
     ["Quotation no.", q.reference],
     ["Date issued", dateText(q.created_at)],
-    ["Valid until", q.valid_until ? dateText(q.valid_until) : "As stated"],
+    ["Valid until", dateText(validUntil)],
     ["Currency", q.currency],
   ];
   const boxX = M + leftW + 20;
@@ -242,7 +263,7 @@ export async function renderQuotationPdf(input: {
     }
 
     draw(String(index + 1), col.no, 8.5, font, MUTED);
-    draw(item.sku.slice(0, 16), col.sku, 8.5, font, MUTED);
+    draw(item.sku.slice(0, 16), col.sku, item.sku.length > 11 ? 7.5 : 8.5, font, MUTED);
     nameLines.forEach((line, i) =>
       page.drawText(line, { x: col.name, y: y - i * 11, size: 9, font, color: INK }),
     );
@@ -266,8 +287,18 @@ export async function renderQuotationPdf(input: {
   page.drawLine({ start: { x: M, y: y + 9 }, end: { x: RIGHT, y: y + 9 }, thickness: 0.75, color: LINE });
 
   // ---------------------------------------------------------- totals ----
-  if (y < BOTTOM_LIMIT + 120) newPage();
+  if (y < BOTTOM_LIMIT + 140) newPage();
   y -= 12;
+  for (const line of wrap(
+    `AMOUNT IN WORDS: (${q.currency}) ${amountInWords(q.grand_total)} ONLY`,
+    RIGHT - M,
+    8.5,
+    bold,
+  )) {
+    draw(line, M, 8.5, bold, INK);
+    y -= 11;
+  }
+  y -= 10;
   const tLabel = 360;
   const tValR = RIGHT - 8;
   const totalRow = (label: string, value: string) => {
@@ -318,26 +349,87 @@ export async function renderQuotationPdf(input: {
     y -= 12;
   }
 
-  if (q.terms_conditions?.trim()) {
+  // ------------------------------- payment details + prepared by ----
+  y -= 14;
+  const bankBlockH = 16 + 12 + COMPANY.banks.length * 12;
+  ensure(bankBlockH + 6);
+  const blockTop = y;
+  draw("PAYMENT DETAILS", M, 7.5, bold, RED);
+  y -= 14;
+  draw(`ACCOUNT NAME: ${COMPANY.accountName}`, M, 9, bold, INK);
+  y -= 12;
+  for (const [bank, account] of COMPANY.banks) {
+    draw(`${bank}:`, M, 9, font, MUTED);
+    draw(account, M + 110, 9, bold, INK);
     y -= 12;
-    ensure(30);
-    draw("TERMS & CONDITIONS", M, 7.5, bold, RED);
-    y -= 13;
-    for (const paragraph of q.terms_conditions.split("\n")) {
-      for (const line of wrap(paragraph, RIGHT - M, 8.5, font)) {
-        ensure(11);
-        draw(line, M, 8.5, font, MUTED);
-        y -= 11;
-      }
-    }
   }
+  const afterBanks = y;
+
+  // "Prepared by" box on the right, level with the bank details.
+  const pbW = 170;
+  const pbX = RIGHT - pbW;
+  const pbH = 70;
+  const pbTop = blockTop + 8;
+  page.drawRectangle({
+    x: pbX,
+    y: pbTop - pbH,
+    width: pbW,
+    height: pbH,
+    borderColor: LINE,
+    borderWidth: 0.75,
+  });
+  page.drawLine({
+    start: { x: pbX, y: pbTop - pbH + 20 },
+    end: { x: RIGHT, y: pbTop - pbH + 20 },
+    thickness: 0.75,
+    color: LINE,
+  });
+  const centre = (str: string, yy: number, size: number, f: PDFFont, color = INK) =>
+    page.drawText(str, {
+      x: pbX + (pbW - f.widthOfTextAtSize(str, size)) / 2,
+      y: yy,
+      size,
+      font: f,
+      color,
+    });
+  centre((preparedBy || "TRONIC Sales").toUpperCase().slice(0, 32), pbTop - 20, 9.5, bold);
+  centre(dateText(q.created_at), pbTop - 34, 8.5, font, MUTED);
+  centre("PREPARED BY", pbTop - pbH + 7, 8, bold);
+  y = Math.min(afterBanks, pbTop - pbH) - 16;
+
+  // ------------------------------------------------ terms & conditions ----
+  const validity = q.valid_until
+    ? `Quotation is valid until ${dateText(q.valid_until)}.`
+    : `Quotation is valid for a period of ${COMPANY.defaultValidityDays} days from the date indicated on the quotation.`;
+  const terms = [
+    "Invoice & goods will be processed after payment has been reflected on our bank account.",
+    validity,
+    ...(q.terms_conditions ?? "")
+      .split(/\r?\n/)
+      .map((t) => t.replace(/^\s*\d+[.)]\s*/, "").trim())
+      .filter(Boolean),
+  ];
+  ensure(40);
+  draw("TERMS & CONDITIONS", M, 7.5, bold, RED);
+  y -= 13;
+  terms.forEach((term, i) => {
+    const prefix = `${i + 1}. `;
+    const indent = font.widthOfTextAtSize("00. ", 8.5);
+    wrap(term, RIGHT - M - indent, 8.5, font).forEach((line, j) => {
+      ensure(11);
+      if (j === 0) draw(prefix, M, 8.5, font, MUTED);
+      draw(line, M + indent, 8.5, font, INK);
+      y -= 11;
+    });
+    y -= 2;
+  });
 
   // ------------------------------------------- footer on every page ----
   const pages = doc.getPages();
   pages.forEach((p, idx) => {
     p.drawLine({ start: { x: M, y: 62 }, end: { x: RIGHT, y: 62 }, thickness: 0.75, color: LINE });
     p.drawText(
-      "This quotation is not an invoice or a confirmation of sale. Prices are confirmed on acceptance within the validity period.",
+      `${COMPANY.noReturns}.  This quotation is not an invoice or a confirmation of sale.`,
       { x: M, y: 49, size: 7, font, color: MUTED },
     );
     p.drawText("Thank you for choosing TRONIC.", { x: M, y: 37, size: 7.5, font: bold, color: INK });
