@@ -13,6 +13,7 @@ type RecipientRow = {
   sent_at: string | null;
   delivered_at: string | null;
   read_at: string | null;
+  suppressed_reason?: string | null;
   customers:
     | { full_name: string | null; whatsapp_phone: string | null }
     | { full_name: string | null; whatsapp_phone: string | null }[]
@@ -23,7 +24,21 @@ function customerOf(r: RecipientRow) {
   return Array.isArray(r.customers) ? r.customers[0] : r.customers;
 }
 
-function RecipientTable({ rows, showError }: { rows: RecipientRow[]; showError?: boolean }) {
+const REASONS: Record<string, string> = {
+  already_received_broadcast: "Already received a broadcast",
+  already_received_template: "Already received this offer",
+  opted_out_or_blocked: "Opted out / blocked",
+};
+
+function RecipientTable({
+  rows,
+  showError,
+  showReason,
+}: {
+  rows: RecipientRow[];
+  showError?: boolean;
+  showReason?: boolean;
+}) {
   if (rows.length === 0) {
     return <p className="text-xs text-charcoal-light px-3 py-2">None.</p>;
   }
@@ -34,7 +49,7 @@ function RecipientTable({ rows, showError }: { rows: RecipientRow[]; showError?:
           <tr>
             <th>Customer</th>
             <th>WhatsApp</th>
-            {showError ? <th>Reason</th> : <th>When</th>}
+            {showError || showReason ? <th>Reason</th> : <th>When</th>}
           </tr>
         </thead>
         <tbody>
@@ -44,7 +59,11 @@ function RecipientTable({ rows, showError }: { rows: RecipientRow[]; showError?:
               <tr key={r.id}>
                 <td>{c?.full_name || "—"}</td>
                 <td className="font-mono text-xs">{c?.whatsapp_phone || "—"}</td>
-                {showError ? (
+                {showReason ? (
+                  <td className="text-xs text-charcoal-light">
+                    {REASONS[r.suppressed_reason ?? ""] ?? (r.suppressed_reason || "—")}
+                  </td>
+                ) : showError ? (
                   <td className="text-xs text-tronic-red max-w-60">{r.error || "—"}</td>
                 ) : (
                   <td className="text-xs text-charcoal-light">
@@ -117,15 +136,22 @@ export async function DeliveryReport({
         .limit(LIST_CAP),
       admin
         .from("campaign_recipients")
-        .select("id", { count: "exact", head: true })
+        .select(select, { count: "exact" })
         .eq("campaign_id", campaignId)
-        .eq("status", "queued")
-        .eq("suppressed", false),
+        .in("status", ["queued", "unknown"])
+        .eq("suppressed", false)
+        .order("id")
+        .limit(LIST_CAP),
       admin
         .from("campaign_recipients")
-        .select("id", { count: "exact", head: true })
+        .select(
+          "id, status, error, sent_at, delivered_at, read_at, suppressed_reason, customers(full_name, whatsapp_phone)",
+          { count: "exact" },
+        )
         .eq("campaign_id", campaignId)
-        .eq("suppressed", true),
+        .eq("suppressed", true)
+        .order("id")
+        .limit(LIST_CAP),
     ]);
 
   const delivered = (deliveredRes.data ?? []) as RecipientRow[];
@@ -134,12 +160,26 @@ export async function DeliveryReport({
   const deliveredCount = deliveredRes.count ?? 0;
   const pendingCount = pendingRes.count ?? 0;
   const failedCount = failedRes.count ?? 0;
+  const remaining = (queuedRes.data ?? []) as RecipientRow[];
+  const suppressedRows = (suppressedRes.data ?? []) as RecipientRow[];
   const queuedCount = queuedRes.count ?? 0;
   const suppressedCount = suppressedRes.count ?? 0;
 
-  const anyActivity =
-    deliveredCount + pendingCount + failedCount > 0;
-  if (!anyActivity) return null;
+  const anyRecipients =
+    deliveredCount + pendingCount + failedCount + queuedCount + suppressedCount > 0;
+  if (!anyRecipients) return null;
+
+  const csv = (list: string) =>
+    `/dashboard/broadcasting/${campaignId}/export?list=${list}`;
+  const download = (list: string, count: number) =>
+    count > 0 ? (
+      <a
+        href={csv(list)}
+        className="ml-auto shrink-0 text-[11px] font-semibold underline underline-offset-2 hover:no-underline"
+      >
+        Download CSV
+      </a>
+    ) : null;
 
   const chip = (label: string, value: number, cls: string) => (
     <span className={`text-xs border rounded-full px-2.5 py-0.5 ${cls}`}>
@@ -157,10 +197,9 @@ export async function DeliveryReport({
           {chip("Delivered", deliveredCount, "bg-green-50 text-green-700 border-green-200")}
           {chip("Sent — awaiting delivery", pendingCount, "bg-blue-50 text-blue-700 border-blue-200")}
           {chip("Not delivered", failedCount, "bg-tronic-red-soft text-tronic-red border-tronic-red/30")}
-          {queuedCount > 0 &&
-            chip("Still queued", queuedCount, "bg-neutral-bg text-charcoal-light border-neutral-border")}
+          {chip("Remaining (not sent yet)", queuedCount, "bg-amber-50 text-amber-800 border-amber-200")}
           {suppressedCount > 0 &&
-            chip("Suppressed", suppressedCount, "bg-neutral-bg text-charcoal-light border-neutral-border")}
+            chip("Skipped — already received / blocked", suppressedCount, "bg-neutral-bg text-charcoal-light border-neutral-border")}
         </div>
       </div>
 
@@ -212,29 +251,57 @@ export async function DeliveryReport({
         live send (they already have a sent record).
       </p>
 
-      <div className="grid md:grid-cols-3 gap-3">
+      <p className="text-[11px] text-charcoal-light">
+        Customers who already received a broadcast (from any campaign, matched
+        by customer and WhatsApp number) are skipped automatically and never
+        sent the offer twice — unless “Allow resend” is ticked on a live send.
+      </p>
+
+      <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-3">
         <div className="border border-green-200 rounded overflow-hidden">
-          <p className="text-xs font-semibold text-green-700 bg-green-50 px-3 py-2">
+          <p className="flex items-center gap-2 text-xs font-semibold text-green-700 bg-green-50 px-3 py-2">
             ✓ Delivered / read ({deliveredCount.toLocaleString()}
             {deliveredCount > LIST_CAP ? `, first ${LIST_CAP} shown` : ""})
+            {download("delivered", deliveredCount)}
           </p>
           <RecipientTable rows={delivered} />
         </div>
         <div className="border border-blue-200 rounded overflow-hidden">
-          <p className="text-xs font-semibold text-blue-700 bg-blue-50 px-3 py-2">
+          <p className="flex items-center gap-2 text-xs font-semibold text-blue-700 bg-blue-50 px-3 py-2">
             ⏳ Sent — awaiting delivery ({pendingCount.toLocaleString()}
             {pendingCount > LIST_CAP ? `, first ${LIST_CAP} shown` : ""})
+            {download("pending", pendingCount)}
           </p>
           <RecipientTable rows={pending} />
         </div>
         <div className="border border-tronic-red/30 rounded overflow-hidden">
-          <p className="text-xs font-semibold text-tronic-red bg-tronic-red-soft px-3 py-2">
+          <p className="flex items-center gap-2 text-xs font-semibold text-tronic-red bg-tronic-red-soft px-3 py-2">
             ✗ Not delivered ({failedCount.toLocaleString()}
             {failedCount > LIST_CAP ? `, first ${LIST_CAP} shown` : ""})
+            {download("failed", failedCount)}
           </p>
           <RecipientTable rows={failed} showError />
         </div>
+        <div className="border border-amber-200 rounded overflow-hidden">
+          <p className="flex items-center gap-2 text-xs font-semibold text-amber-800 bg-amber-50 px-3 py-2">
+            … Remaining — not sent yet ({queuedCount.toLocaleString()}
+            {queuedCount > LIST_CAP ? `, first ${LIST_CAP} shown` : ""})
+            {download("remaining", queuedCount)}
+          </p>
+          <RecipientTable rows={remaining} />
+        </div>
       </div>
+
+      {suppressedCount > 0 && (
+        <details className="border border-neutral-border rounded overflow-hidden">
+          <summary className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-charcoal-light bg-neutral-bg px-3 py-2">
+            Skipped — already received a broadcast or blocked ({suppressedCount.toLocaleString()}
+            {suppressedCount > LIST_CAP ? `, first ${LIST_CAP} shown` : ""})
+            {download("skipped", suppressedCount)}
+          </summary>
+          <RecipientTable rows={suppressedRows} showReason />
+        </details>
+      )}
     </div>
   );
 }

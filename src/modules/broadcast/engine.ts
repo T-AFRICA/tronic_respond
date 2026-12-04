@@ -368,11 +368,28 @@ export async function runCampaignSendJob(campaignJobId: string): Promise<void> {
 
   // ---------- DRY RUN / LIVE: campaign recipients ----------
 
-  // A customer who already received this template (any earlier campaign) is
-  // skipped, unless the operator explicitly ticked "allow resend" on this job.
+  // A customer who already received a broadcast — from ANY campaign, with any
+  // template — is skipped, unless the operator explicitly ticked "allow
+  // resend" on this job. Matching is by customer AND by WhatsApp number, so a
+  // duplicate customer record for the same number is skipped too.
   const allowResend = job.params?.allow_resend === true;
   const alreadySent = new Set<string>();
-  if (!allowResend && campaign.template_name) {
+  const alreadySentPhones = new Set<string>();
+  const phoneKey = (p: string | null | undefined) => (p ?? "").replace(/\D/g, "");
+  if (!allowResend) {
+    // Recipients of other campaigns that were sent (or claimed mid-send).
+    for (let fromIdx = 0; ; fromIdx += 1000) {
+      const { data: recs } = await admin
+        .from("campaign_recipients")
+        .select("customer_id")
+        .neq("campaign_id", campaign.id)
+        .in("status", ["sent", "delivered", "read", "unknown"])
+        .order("id")
+        .range(fromIdx, fromIdx + 999);
+      for (const r of recs ?? []) alreadySent.add(String(r.customer_id));
+      if (!recs || recs.length < 1000) break;
+    }
+    // Earlier broadcast sends recorded only in the message log.
     for (let fromIdx = 0; ; fromIdx += 1000) {
       const { data: logs } = await admin
         .from("message_logs")
@@ -380,12 +397,23 @@ export async function runCampaignSendJob(campaignJobId: string): Promise<void> {
         .eq("direction", "outbound")
         .eq("kind", "template")
         .eq("status", "sent")
-        .eq("body_preview", `template:${campaign.template_name}`)
+        .like("body_preview", "template:%")
         .not("customer_id", "is", null)
         .order("id")
         .range(fromIdx, fromIdx + 999);
       for (const l of logs ?? []) alreadySent.add(String(l.customer_id));
       if (!logs || logs.length < 1000) break;
+    }
+    const ids = [...alreadySent];
+    for (let i = 0; i < ids.length; i += 300) {
+      const { data: rows } = await admin
+        .from("customers")
+        .select("whatsapp_phone")
+        .in("id", ids.slice(i, i + 300));
+      for (const r of rows ?? []) {
+        const k = phoneKey(r.whatsapp_phone);
+        if (k) alreadySentPhones.add(k);
+      }
     }
   }
 
@@ -462,22 +490,28 @@ export async function runCampaignSendJob(campaignJobId: string): Promise<void> {
         continue;
       }
 
-      // Already received this template — never resend without an explicit
-      // operator override (allow_resend) on the job.
-      if (alreadySent.has(recipient.customer_id)) {
+      // Already received a broadcast (this number, any campaign) — never
+      // resend without an explicit operator override (allow_resend).
+      const phone = phoneKey(customer.whatsapp_phone);
+      if (
+        alreadySent.has(recipient.customer_id) ||
+        (phone && alreadySentPhones.has(phone))
+      ) {
         skipped++;
         if (job.kind === "live") {
           await admin
             .from("campaign_recipients")
             .update({
               suppressed: true,
-              suppressed_reason: "already_received_template",
+              suppressed_reason: "already_received_broadcast",
             })
             .eq("id", recipient.id)
             .eq("status", "queued");
         }
         continue;
       }
+      // The same number appearing twice in this run is only sent once.
+      if (phone && !allowResend) alreadySentPhones.add(phone);
 
       if (job.kind === "dry_run") {
         sent++; // would-send counter — nothing is transmitted
