@@ -1,7 +1,12 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { TRONIC_LOGO_PNG_BASE64 } from "@/modules/quotations/logo";
 import { titleCase } from "@/lib/catalog/format";
-import { COMPANY, amountInWords } from "@/modules/quotations/company";
+import {
+  COMPANY,
+  VAT_RATE,
+  amountInWords,
+  exclVat,
+} from "@/modules/quotations/company";
 
 /**
  * Branded TRONIC quotation PDF (pdf-lib — pure JS, serverless-safe).
@@ -236,9 +241,9 @@ export async function renderQuotationPdf(input: {
     draw("SKU", col.sku, 7.5, bold, WHITE);
     draw("DESCRIPTION", col.name, 7.5, bold, WHITE);
     drawRight("QTY", col.qtyR, 7.5, bold, WHITE);
-    drawRight("UNIT PRICE", col.unitR, 7.5, bold, WHITE);
+    drawRight("PRICE EXCL", col.unitR, 7.5, bold, WHITE);
     drawRight("DISC", col.discR, 7.5, bold, WHITE);
-    drawRight(`AMOUNT (${q.currency})`, col.amtR, 7.5, bold, WHITE);
+    drawRight("AMOUNT EXCL", col.amtR, 7.5, bold, WHITE);
     y -= 22;
   };
 
@@ -277,9 +282,11 @@ export async function renderQuotationPdf(input: {
       }),
     );
     drawRight(String(item.quantity), col.qtyR, 9);
-    drawRight(num(item.unit_price), col.unitR, 9);
+    // Prices are stored VAT-inclusive; the table shows them before VAT,
+    // and VAT is added back as one line in the totals.
+    drawRight(num(exclVat(item.unit_price)), col.unitR, 9);
     drawRight(item.discount_pct > 0 ? `${item.discount_pct}%` : "—", col.discR, 9, font, MUTED);
-    drawRight(num(item.line_total), col.amtR, 9, bold);
+    drawRight(num(exclVat(item.line_total)), col.amtR, 9, bold);
 
     y -= rowH;
   });
@@ -310,21 +317,19 @@ export async function renderQuotationPdf(input: {
   const units = items.reduce((acc, i) => acc + Number(i.quantity), 0);
   draw(`${items.length} item${items.length === 1 ? "" : "s"} · ${units} unit${units === 1 ? "" : "s"}`, M, 8.5, font, MUTED);
 
-  // Only the grand total, unless discounts / tax / delivery change it —
-  // then show the breakdown that explains the difference.
-  const adjusted =
-    Number(q.discount_total) > 0 ||
-    Number(q.tax_total) > 0 ||
-    Number(q.delivery_charge) > 0;
-  if (adjusted) {
-    totalRow("Subtotal", `${num(q.subtotal)} ${q.currency}`);
-    if (Number(q.discount_total) > 0) totalRow("Discount", `-${num(q.discount_total)} ${q.currency}`);
-    if (Number(q.tax_total) > 0) totalRow("Tax", `${num(q.tax_total)} ${q.currency}`);
-    if (Number(q.delivery_charge) > 0) totalRow("Delivery", `${num(q.delivery_charge)} ${q.currency}`);
-    y -= 14;
-  } else {
-    y -= 2;
-  }
+  // Grand total already includes VAT. Split it the way the shop's printed
+  // quotation does: subtotal before VAT (+ delivery), then VAT, then total.
+  const grand = Number(q.grand_total);
+  // Subtotal = the sum of the amounts printed above, so the columns add up;
+  // VAT takes the rounding remainder, so the three lines add up to the total.
+  const deliveryExcl = exclVat(Number(q.delivery_charge) || 0);
+  const subtotalExcl =
+    Math.round(items.reduce((acc, i) => acc + exclVat(i.line_total), 0) * 100) / 100;
+  const vat = Math.round((grand - subtotalExcl - deliveryExcl) * 100) / 100;
+  totalRow("Sub total (excl. VAT)", `${num(subtotalExcl)} ${q.currency}`);
+  if (deliveryExcl > 0) totalRow("Delivery (excl. VAT)", `${num(deliveryExcl)} ${q.currency}`);
+  totalRow(`VAT ${VAT_RATE}%`, `${num(vat)} ${q.currency}`);
+  y -= 14;
   page.drawRectangle({ x: tLabel - 12, y: y - 9, width: RIGHT - tLabel + 12, height: 28, color: RED });
   draw("GRAND TOTAL", tLabel, 10, bold, WHITE);
   drawRight(`${num(q.grand_total)} ${q.currency}`, tValR, 12, bold, WHITE);

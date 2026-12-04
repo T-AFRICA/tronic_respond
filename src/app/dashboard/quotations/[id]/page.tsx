@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requirePermission, hasPermission } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { EDITABLE_STATUSES } from "@/modules/quotations/service";
+import { VAT_RATE, vatOf } from "@/modules/quotations/company";
 import { QuotationBuilder } from "@/components/quotations/QuotationBuilder";
 import { PdfButton } from "@/components/quotations/PdfButton";
 import {
@@ -319,7 +320,6 @@ export default async function QuotationDetailPage({
                   <th>Qty</th>
                   <th>Unit price</th>
                   <th>Disc %</th>
-                  <th>Tax %</th>
                   <th className="text-right">Line total</th>
                 </tr>
               </thead>
@@ -349,7 +349,6 @@ export default async function QuotationDetailPage({
                       <td>{item.quantity}</td>
                       <td>{Number(item.unit_price).toLocaleString()}</td>
                       <td>{item.discount_pct}%</td>
-                      <td>{item.tax_pct}%</td>
                       <td className="text-right">
                         {Number(item.line_total).toLocaleString()}
                       </td>
@@ -371,8 +370,8 @@ export default async function QuotationDetailPage({
                 <dd>−{Number(q.discount_total).toLocaleString()}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-charcoal-light">Tax</dt>
-                <dd>{Number(q.tax_total).toLocaleString()}</dd>
+                <dt className="text-charcoal-light">VAT {VAT_RATE}% (included)</dt>
+                <dd>{vatOf(q.grand_total).toLocaleString()}</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-charcoal-light">Delivery</dt>

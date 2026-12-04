@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { VAT_RATE, vatOf } from "@/modules/quotations/company";
 import {
   computeTotals,
   type QuotationLineInput,
@@ -208,7 +209,6 @@ export function QuotationBuilder({
               <th className="w-20">Qty</th>
               <th className="w-28">Unit price</th>
               <th className="w-20">Disc %</th>
-              <th className="w-20">Tax %</th>
               <th className="w-40">Availability note</th>
               <th className="w-28 text-right">Line total</th>
               <th className="w-10" />
@@ -266,19 +266,6 @@ export function QuotationBuilder({
                     value={line.discount_pct}
                     onChange={(e) =>
                       patchLine(idx, { discount_pct: Number(e.target.value) })
-                    }
-                    className={cell}
-                  />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    step="0.1"
-                    value={line.tax_pct}
-                    onChange={(e) =>
-                      patchLine(idx, { tax_pct: Number(e.target.value) })
                     }
                     className={cell}
                   />
@@ -374,8 +361,8 @@ export function QuotationBuilder({
               <dd>−{fmt(totals.discount_total)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-charcoal-light">Tax</dt>
-              <dd>{fmt(totals.tax_total)}</dd>
+              <dt className="text-charcoal-light">VAT {VAT_RATE}% (included)</dt>
+              <dd>{fmt(vatOf(totals.grand_total))}</dd>
             </div>
             <div className="flex justify-between items-center">
               <dt className="text-charcoal-light">Delivery charge</dt>

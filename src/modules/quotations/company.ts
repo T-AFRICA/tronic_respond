@@ -63,3 +63,14 @@ export function amountInWords(value: number): string {
   }
   return parts.join(" ");
 }
+
+/** VAT rate in Tanzania. Catalog and quotation prices already include it. */
+export const VAT_RATE = 18;
+
+/** The VAT part of a VAT-inclusive amount: 6,500 → 991.53. */
+export const vatOf = (gross: number) =>
+  Math.round((Number(gross) - Number(gross) / (1 + VAT_RATE / 100)) * 100) / 100;
+
+/** The amount before VAT: 6,500 → 5,508.47. */
+export const exclVat = (gross: number) =>
+  Math.round((Number(gross) / (1 + VAT_RATE / 100)) * 100) / 100;
