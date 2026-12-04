@@ -1,5 +1,5 @@
 import {
-  Mail,
+  User as Mail,
   ShieldCheck,
   MessageCircle,
   FileText,
@@ -144,14 +144,14 @@ export default async function LoginPage({
                 Staff Sign In
               </h1>
               <p className="text-xs text-charcoal-light mt-1">
-                Sign in with your TRONIC staff account.
+                Sign in with your TRONIC username or email.
               </p>
             </div>
 
             {params.error && (
               <p className="text-sm text-tronic-red bg-tronic-red-soft border border-tronic-red/20 rounded-lg px-3 py-2">
                 {params.error === "invalid"
-                  ? "Invalid email or password."
+                  ? "Invalid username, email or password."
                   : "Sign-in failed. Please try again."}
               </p>
             )}
@@ -163,7 +163,7 @@ export default async function LoginPage({
                 htmlFor="email"
                 className="block text-xs font-semibold text-charcoal-light mb-1.5 uppercase tracking-wide"
               >
-                Email
+                Username or email
               </label>
               <div className="relative">
                 <Mail
@@ -173,10 +173,12 @@ export default async function LoginPage({
                 <input
                   id="email"
                   name="email"
-                  type="email"
+                  type="text"
                   required
-                  autoComplete="email"
-                  placeholder="you@tronic.co.tz"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="username or you@tronic.co.tz"
                   className={input}
                 />
               </div>
