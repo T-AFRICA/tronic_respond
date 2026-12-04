@@ -183,7 +183,7 @@ export async function lookupProductBySku(sku: string) {
     .from("products")
     .select("id, sku, name, currency")
     .or(`sku.ilike.%${term}%,name.ilike.%${term}%`)
-    .limit(8);
+    .limit(20);
 
   if (!products || products.length === 0) {
     return { ok: false as const, error: "No matching product." };
