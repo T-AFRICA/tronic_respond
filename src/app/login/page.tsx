@@ -63,7 +63,7 @@ export default async function LoginPage({
         <div className="relative flex items-center gap-3">
           <span className="bg-white rounded-lg px-3 py-2 inline-flex items-center shadow-[0_4px_20px_rgba(214,0,28,0.25)]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/tronic-logo.webp" alt="TRONIC" className="h-6 w-auto" />
+            <img src="/brand/tronic-logo.webp" alt="TRONIC" className="h-9 w-auto" />
           </span>
         </div>
 
@@ -119,7 +119,7 @@ export default async function LoginPage({
             <img
               src="/brand/tronic-logo.webp"
               alt="TRONIC"
-              className="h-9 w-auto"
+              className="h-12 sm:h-14 w-auto"
             />
           </div>
 
