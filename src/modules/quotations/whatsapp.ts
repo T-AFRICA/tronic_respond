@@ -8,11 +8,71 @@
  */
 
 import {
+  createOrUpdateContact,
+  getContact,
+  getContactByPhone,
   getMessageStatus,
   listChannelTemplates,
+  RespondIoError,
   type ChannelTemplate,
 } from "@/integrations/respondio/client";
 import { respondIoConfig } from "@/lib/config";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+/**
+ * Customers who came in through the website (RFQ form) have never written on
+ * WhatsApp, so they have no Respond.io contact. Find the contact by phone, or
+ * create it, and remember the id on the customer row. Returns null when
+ * Respond.io can't hold the number (e.g. it rejects the phone as invalid).
+ */
+export async function ensureRespondIoContact(
+  admin: SupabaseClient,
+  customer: {
+    id: string;
+    respondio_contact_id: string | number | null;
+    whatsapp_phone: string | null;
+    full_name: string | null;
+    company_name?: string | null;
+  },
+): Promise<string | null> {
+  if (customer.respondio_contact_id) return String(customer.respondio_contact_id);
+  const phone = customer.whatsapp_phone?.trim();
+  if (!phone || !/^\+[1-9]\d{6,14}$/.test(phone)) return null;
+
+  let contactId: number | null = null;
+  try {
+    const found = await getContactByPhone(phone);
+    if (typeof found?.id === "number") contactId = found.id;
+  } catch (e) {
+    if (!(e instanceof RespondIoError && e.status === 404)) throw e;
+  }
+
+  if (!contactId) {
+    const [first, ...rest] = (customer.full_name ?? "").trim().split(/\s+/);
+    const created = await createOrUpdateContact(phone, {
+      firstName: first || customer.company_name || "Customer",
+      lastName: rest.join(" ") || (first ? customer.company_name ?? "" : ""),
+    });
+    if (typeof created?.id !== "number") return null;
+    // Respond.io may accept the request but drop a phone it considers
+    // invalid — such a contact can't receive WhatsApp, so don't link it.
+    // The phone is attached a few seconds after creation, so poll briefly.
+    let hasPhone = false;
+    for (let i = 0; i < 6 && !hasPhone; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const check = await getContact(created.id).catch(() => null);
+      hasPhone = Boolean(check?.phone);
+    }
+    if (!hasPhone) return null;
+    contactId = created.id;
+  }
+
+  await admin
+    .from("customers")
+    .update({ respondio_contact_id: String(contactId) })
+    .eq("id", customer.id);
+  return String(contactId);
+}
 
 export const WINDOW_MS = 24 * 3600 * 1000;
 

@@ -27,6 +27,7 @@ import {
 import {
   WINDOW_MS,
   awaitProviderAcceptance,
+  ensureRespondIoContact,
   findQuotationTemplate,
   formatValidUntil,
   quotationTemplateComponents,
@@ -388,7 +389,7 @@ export async function sendQuotation(quotationId: string) {
 
   const { data: q } = await supabase
     .from("quotations")
-    .select("*, customers(id, respondio_contact_id, full_name)")
+    .select("*, customers(id, respondio_contact_id, full_name, company_name, whatsapp_phone)")
     .eq("id", quotationId)
     .single();
   if (!q) redirect("/dashboard/quotations");
@@ -401,11 +402,21 @@ export async function sendQuotation(quotationId: string) {
   }
 
   const customer = Array.isArray(q.customers) ? q.customers[0] : q.customers;
-  if (!customer?.respondio_contact_id) {
-    redirect(`/dashboard/quotations/${quotationId}?error=nocontact`);
-  }
+  if (!customer) redirect(`/dashboard/quotations/${quotationId}?error=nocontact`);
 
   const admin = createSupabaseAdminClient();
+  // Website (RFQ) customers have no Respond.io contact yet — find or create
+  // it from their WhatsApp number and link it before sending.
+  let linkedContactId: string | null = null;
+  try {
+    linkedContactId = await ensureRespondIoContact(admin, customer);
+  } catch {
+    linkedContactId = null;
+  }
+  if (!linkedContactId) {
+    redirect(`/dashboard/quotations/${quotationId}?error=nocontact`);
+  }
+  customer.respondio_contact_id = linkedContactId;
   // Re-render right before sending so the customer always gets the current
   // PDF design (a PDF generated earlier may use an older layout).
   const pdfPath = await renderAndStoreQuotationPdf(admin, quotationId);

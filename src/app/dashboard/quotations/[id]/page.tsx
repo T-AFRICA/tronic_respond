@@ -29,7 +29,7 @@ const BANNERS: Record<string, { ok: boolean; text: string }> = {
   notapproved: { ok: false, text: "The quotation must be approved first." },
   nopdf: { ok: false, text: "Generate the PDF before sending." },
   norespondio: { ok: false, text: "Respond.io is not configured (RESPOND_IO_API_TOKEN)." },
-  nocontact: { ok: false, text: "This customer has no Respond.io contact ID — link it on the customer record, or send the PDF manually from the Respond.io inbox." },
+  nocontact: { ok: false, text: "Respond.io could not add this customer's WhatsApp number. Check the number on the customer record, or ask the customer to send any message to TRONIC on WhatsApp first, then press Send again." },
   sent_template: { ok: true, text: "Quotation sent to the customer via WhatsApp (quotation template — their 24-hour window was closed)." },
   sendfailed: { ok: false, text: "WhatsApp rejected the send. The exact reason is saved in Message logs — retry, or deliver manually from the Respond.io inbox." },
   window: { ok: false, text: "WhatsApp's 24-hour window is closed for this customer — PDFs can only be delivered after the customer messages the business. Ask them to send any message to the business number, then press Send again." },
