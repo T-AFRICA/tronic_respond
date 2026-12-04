@@ -10,7 +10,7 @@ import { Worker } from "bullmq";
 import { getRedis } from "@/lib/queue";
 import { runCatalogSyncJob } from "@/workers/catalog-sync";
 import { processWebhookEvent } from "@/modules/webhooks/processor";
-import { runCampaignSendJob } from "@/modules/broadcast/engine";
+import { runCampaignSendJob, resumeAutoPausedJob } from "@/modules/broadcast/engine";
 import { sweepOfferStatuses } from "@/modules/offers/service";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
@@ -42,7 +42,13 @@ function main() {
   const campaignWorker = new Worker(
     "campaign-send",
     async (job) => {
-      console.log(`[campaign-send] job ${job.id} (campaignJob ${job.data.campaignJobId}) started`);
+      console.log(`[campaign-send] job ${job.id} (${job.name}, campaignJob ${job.data.campaignJobId}) started`);
+      if (job.name === "auto-resume") {
+        // Daily-limit pause is over: resume only if still auto-paused (a
+        // manual resume, pause-by-hand or cancel in between wins).
+        const resumed = await resumeAutoPausedJob(job.data.campaignJobId as string);
+        if (!resumed) return;
+      }
       await runCampaignSendJob(job.data.campaignJobId as string);
     },
     { connection, concurrency: 1 },

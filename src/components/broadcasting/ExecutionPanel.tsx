@@ -219,6 +219,23 @@ export async function ExecutionPanel({
                 className={`${input} w-24 ml-2`}
               />
             </label>
+            <label className="text-xs text-charcoal-light block">
+              Daily limit
+              <input
+                type="number"
+                name="daily_limit"
+                defaultValue={1900}
+                min={0}
+                max={100000}
+                className={`${input} w-24 ml-2`}
+              />
+              <span className="block mt-1 text-[11px]">
+                Customers per 24 hours (all broadcasts). Your number&apos;s
+                WhatsApp limit is 2,000 — 1,900 leaves room for quotations.
+                The send pauses at the limit and continues by itself when the
+                24 hours are up. 0 = no limit.
+              </span>
+            </label>
             <button
               disabled={
                 !canApprove ||
@@ -272,6 +289,27 @@ export async function ExecutionPanel({
                       {j.error && (
                         <p className="text-[11px] text-tronic-red mt-1 max-w-72">{j.error}</p>
                       )}
+                      {j.status === "paused" && j.params?.auto_resume_at && (
+                        <p className="text-[11px] text-amber-700 mt-1 max-w-72">
+                          Daily limit reached ({Number(j.params.daily_limit).toLocaleString()} / 24h).
+                          Continues automatically at{" "}
+                          {new Date(j.params.auto_resume_at).toLocaleString("en-GB", {
+                            timeZone: "Africa/Dar_es_Salaam",
+                            day: "numeric",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}{" "}
+                          (Tanzania time).
+                        </p>
+                      )}
+                      {j.kind === "live" &&
+                        Number(j.params?.daily_limit) > 0 &&
+                        !(j.status === "paused" && j.params?.auto_resume_at) && (
+                          <p className="text-[11px] text-charcoal-light mt-1">
+                            Daily limit {Number(j.params.daily_limit).toLocaleString()} / 24h
+                          </p>
+                        )}
                     </td>
                     <td className="min-w-32">
                       <div className="flex items-center gap-2">

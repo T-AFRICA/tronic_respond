@@ -11,6 +11,7 @@ import {
   RespondIoError,
 } from "@/integrations/respondio/client";
 import { signCatalogToken } from "@/lib/catalog/links";
+import { getCampaignSendQueue } from "@/lib/queue";
 
 /**
  * Tag the contact with the campaign name after a successful send, so
@@ -57,8 +58,50 @@ type Job = {
   status: string;
   batch_size: number;
   batch_delay_ms: number;
-  params: { test_numbers?: string[]; allow_resend?: boolean } | null;
+  params: {
+    test_numbers?: string[];
+    allow_resend?: boolean;
+    /** Live only: max unique customers messaged per rolling 24h (all broadcasts). */
+    daily_limit?: number;
+    /** Set while auto-paused by the daily limit. */
+    auto_resume_at?: string;
+  } | null;
+  processed?: number;
+  sent?: number;
+  failed?: number;
+  skipped?: number;
 };
+
+const DAY_MS = 24 * 3600 * 1000;
+
+/**
+ * WhatsApp's messaging limit counts unique customers reached in a rolling
+ * 24 hours across the whole number. Count broadcast sends in that window
+ * (every campaign) and return how many more may go out now, plus when the
+ * oldest send in the window ages out.
+ */
+async function dailyCapacity(
+  admin: SupabaseClient,
+  limit: number,
+): Promise<{ remaining: number; resumeAt: Date }> {
+  const since = new Date(Date.now() - DAY_MS).toISOString();
+  const { count } = await admin
+    .from("campaign_recipients")
+    .select("id", { count: "exact", head: true })
+    .gte("sent_at", since);
+  const { data: oldest } = await admin
+    .from("campaign_recipients")
+    .select("sent_at")
+    .gte("sent_at", since)
+    .order("sent_at", { ascending: true })
+    .limit(1);
+  const first = oldest?.[0]?.sent_at ? new Date(oldest[0].sent_at).getTime() : Date.now();
+  return {
+    remaining: Math.max(0, limit - (count ?? 0)),
+    // +5 min margin so the window has really rolled over.
+    resumeAt: new Date(first + DAY_MS + 5 * 60 * 1000),
+  };
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -268,7 +311,16 @@ export async function runCampaignSendJob(campaignJobId: string): Promise<void> {
 
   await admin
     .from("campaign_jobs")
-    .update({ status: "running", started_at: new Date().toISOString(), error: null })
+    .update({
+      status: "running",
+      started_at: new Date().toISOString(),
+      error: null,
+      // Running again (auto or manual resume) — an older auto-resume timer
+      // must not later override a hand pause.
+      ...(job.params?.auto_resume_at
+        ? { params: { ...job.params, auto_resume_at: undefined } }
+        : {}),
+    })
     .eq("id", job.id);
 
   // ---------- TEST: allowlisted internal numbers only ----------
@@ -425,13 +477,19 @@ export async function runCampaignSendJob(campaignJobId: string): Promise<void> {
     .eq("status", "queued");
   await admin
     .from("campaign_jobs")
-    .update({ total_recipients: total ?? 0 })
+    .update({
+      total_recipients:
+        (total ?? 0) + (job.kind === "live" ? Number(job.processed ?? 0) : 0),
+    })
     .eq("id", job.id);
 
-  let processed = 0;
-  let sent = 0;
-  let failed = 0;
-  let skipped = 0;
+  // A resumed live job (manual or daily-limit auto-resume) continues its
+  // running totals instead of restarting them from zero.
+  const resumed = job.kind === "live" ? job : null;
+  let processed = Number(resumed?.processed ?? 0);
+  let sent = Number(resumed?.sent ?? 0);
+  let failed = Number(resumed?.failed ?? 0);
+  let skipped = Number(resumed?.skipped ?? 0);
   let lastId: string | null = null; // keyset cursor for dry_run (statuses unchanged)
 
   for (;;) {
@@ -443,6 +501,34 @@ export async function runCampaignSendJob(campaignJobId: string): Promise<void> {
       .single();
     if (!fresh || ["paused", "cancelled"].includes(fresh.status)) return;
 
+    // Daily messaging limit (live): stop at the cap and resume automatically
+    // once the rolling 24h window frees up.
+    let batchLimit = job.batch_size;
+    const dailyLimit = Number(job.params?.daily_limit ?? 0);
+    if (job.kind === "live" && dailyLimit > 0) {
+      const { remaining, resumeAt } = await dailyCapacity(admin, dailyLimit);
+      if (remaining <= 0) {
+        await admin
+          .from("campaign_jobs")
+          .update({
+            status: "paused",
+            processed,
+            sent,
+            failed,
+            skipped,
+            params: { ...(job.params ?? {}), auto_resume_at: resumeAt.toISOString() },
+          })
+          .eq("id", job.id);
+        await getCampaignSendQueue().add(
+          "auto-resume",
+          { campaignJobId: job.id },
+          { delay: Math.max(60_000, resumeAt.getTime() - Date.now()) },
+        );
+        return;
+      }
+      batchLimit = Math.min(batchLimit, remaining);
+    }
+
     let batchQuery = admin
       .from("campaign_recipients")
       .select("id, customer_id, status")
@@ -450,7 +536,7 @@ export async function runCampaignSendJob(campaignJobId: string): Promise<void> {
       .eq("suppressed", false)
       .eq("status", "queued")
       .order("id")
-      .limit(job.batch_size);
+      .limit(batchLimit);
     if (job.kind === "dry_run" && lastId) batchQuery = batchQuery.gt("id", lastId);
     const { data: batch } = await batchQuery;
     if (!batch || batch.length === 0) break;
@@ -635,4 +721,29 @@ export async function runCampaignSendJob(campaignJobId: string): Promise<void> {
       .eq("id", campaign.id)
       .in("status", ["running", "approved", "scheduled"]);
   }
+}
+
+/**
+ * Called by the worker when a daily-limit "auto-resume" timer fires.
+ * Flips the job back to queued only if it is still paused by the limit
+ * (has auto_resume_at); returns whether it should run now.
+ */
+export async function resumeAutoPausedJob(campaignJobId: string): Promise<boolean> {
+  const admin = createSupabaseAdminClient();
+  const { data: job } = await admin
+    .from("campaign_jobs")
+    .select("status, params")
+    .eq("id", campaignJobId)
+    .single();
+  if (!job) return false;
+  if (job.status === "queued" || job.status === "running") return false; // already resumed by hand
+  if (job.status !== "paused" || !job.params?.auto_resume_at) return false; // paused by hand / cancelled
+  const { auto_resume_at: _done, ...rest } = job.params as Record<string, unknown>;
+  const { data: updated } = await admin
+    .from("campaign_jobs")
+    .update({ status: "queued", params: rest })
+    .eq("id", campaignJobId)
+    .eq("status", "paused")
+    .select("id");
+  return Boolean(updated?.length);
 }

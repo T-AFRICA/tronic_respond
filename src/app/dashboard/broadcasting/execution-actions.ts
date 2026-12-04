@@ -97,6 +97,11 @@ export async function startCampaignExecution(
     Math.max(1, Number(formData.get("batch_size") ?? 20) || 20),
   );
 
+  const dailyLimit = Math.min(
+    100_000,
+    Math.max(0, Math.floor(Number(formData.get("daily_limit") ?? 0) || 0)),
+  );
+
   const { data: job, error } = await supabase
     .from("campaign_jobs")
     .insert({
@@ -106,9 +111,14 @@ export async function startCampaignExecution(
       params:
         kind === "test"
           ? { test_numbers: testNumbers }
-          : // Default: customers who already received this template are
-            // skipped. The operator must tick "allow resend" to override.
-            { allow_resend: formData.get("allow_resend") === "on" },
+          : {
+              // Default: customers who already received a broadcast are
+              // skipped. The operator must tick "allow resend" to override.
+              allow_resend: formData.get("allow_resend") === "on",
+              // Live: WhatsApp messaging limit per rolling 24h. The job
+              // pauses at the cap and resumes by itself the next day.
+              ...(kind === "live" ? { daily_limit: dailyLimit } : {}),
+            },
       requested_by: profile.id,
     })
     .select("id")
