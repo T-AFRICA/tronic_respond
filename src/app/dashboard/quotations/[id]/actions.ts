@@ -16,6 +16,7 @@ import {
   type QuotationLineInput,
 } from "@/modules/quotations/service";
 import { renderQuotationPdf } from "@/modules/quotations/pdf";
+import { renderAndStoreQuotationPdf } from "@/modules/quotations/store-pdf";
 import {
   sendDocumentMessage,
   sendTextMessage,
@@ -395,9 +396,6 @@ export async function sendQuotation(quotationId: string) {
   if (q.status !== "approved") {
     redirect(`/dashboard/quotations/${quotationId}?error=notapproved`);
   }
-  if (!q.pdf_storage_path) {
-    redirect(`/dashboard/quotations/${quotationId}?error=nopdf`);
-  }
   if (!respondIoConfig.token()) {
     redirect(`/dashboard/quotations/${quotationId}?error=norespondio`);
   }
@@ -408,11 +406,17 @@ export async function sendQuotation(quotationId: string) {
   }
 
   const admin = createSupabaseAdminClient();
+  // Re-render right before sending so the customer always gets the current
+  // PDF design (a PDF generated earlier may use an older layout).
+  const pdfPath = await renderAndStoreQuotationPdf(admin, quotationId);
+  if (!pdfPath) {
+    redirect(`/dashboard/quotations/${quotationId}?error=pdfupload`);
+  }
   // 7-day signed URL: long enough for WhatsApp/Respond.io to fetch and for
   // the customer to re-download, while the bucket itself stays private.
   const { data: signed, error: signError } = await admin.storage
     .from("quotations")
-    .createSignedUrl(q.pdf_storage_path, 7 * 24 * 3600);
+    .createSignedUrl(pdfPath, 7 * 24 * 3600);
   if (signError || !signed) {
     redirect(`/dashboard/quotations/${quotationId}?error=sign`);
   }
