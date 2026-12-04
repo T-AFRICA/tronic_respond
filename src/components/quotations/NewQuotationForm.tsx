@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { lookupProductBySku } from "@/app/dashboard/quotations/[id]/actions";
 import { createDirectQuotation } from "@/app/dashboard/quotations/new/actions";
@@ -25,23 +25,48 @@ export function NewQuotationForm() {
   const [hits, setHits] = useState<Hit[]>([]);
   const [lines, setLines] = useState<Line[]>([]);
   const [note, setNote] = useState<string | null>(null);
-  const [searching, startSearch] = useTransition();
+  const [open, setOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const reqId = useRef(0);
 
-  const search = () =>
-    startSearch(async () => {
+  const runSearch = async (q: string) => {
+    const id = ++reqId.current;
+    if (q.trim().length < 2) {
+      setHits([]);
       setNote(null);
-      if (term.trim().length < 2) {
-        setHits([]);
-        setNote("Type at least 2 letters of the SKU or product name.");
-        return;
-      }
-      const res = await lookupProductBySku(term);
-      if (res.ok) setHits(res.products as Hit[]);
-      else {
-        setHits([]);
-        setNote(res.error);
-      }
-    });
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    const res = await lookupProductBySku(q);
+    if (id !== reqId.current) return; // a newer search is running
+    setSearching(false);
+    if (res.ok) {
+      setHits(res.products as Hit[]);
+      setNote(null);
+    } else {
+      setHits([]);
+      setNote(res.error);
+    }
+    setOpen(true);
+  };
+
+  // Search as you type (short pause so we don't query on every key).
+  useEffect(() => {
+    const t = setTimeout(() => runSearch(term), 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [term]);
+
+  // Close the dropdown when clicking outside it.
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, []);
 
   const add = (p: Hit) => {
     setLines((prev) =>
@@ -57,7 +82,6 @@ export function NewQuotationForm() {
     );
 
   const total = lines.reduce((s, l) => s + l.retail_price * l.quantity, 0);
-  const selected = new Set(lines.map((l) => l.id));
 
   return (
     <form action={createDirectQuotation} className="space-y-4" autoComplete="off">
@@ -70,64 +94,81 @@ export function NewQuotationForm() {
       {/* ---------- Products ---------- */}
       <div className="bg-white border border-neutral-border rounded-lg p-5 space-y-3">
         <p className="text-[15px] font-bold">Products</p>
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Search
-              size={15}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-faint)]"
-              aria-hidden
-            />
-            <input
-              type="search"
-              value={term}
-              onChange={(e) => setTerm(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  search();
-                }
-              }}
-              placeholder="Search SKU or product name, e.g. TS 5118 or switch"
-              aria-label="Search products"
-              autoFocus
-              className={`${INPUT} pl-9`}
-            />
-          </div>
-          <button
-            type="button"
-            onClick={search}
-            disabled={searching}
-            className="text-sm border border-neutral-border rounded px-4 py-2 hover:border-charcoal-light disabled:opacity-50"
-          >
-            {searching ? "Searching…" : "Search"}
-          </button>
-        </div>
-        {note && <p className="text-[12.5px] text-tronic-red">{note}</p>}
+        <div ref={boxRef} className="relative">
+          <Search
+            size={15}
+            className="absolute left-3 top-[19px] -translate-y-1/2 text-[var(--ink-faint)] pointer-events-none"
+            aria-hidden
+          />
+          <input
+            type="search"
+            value={term}
+            onChange={(e) => {
+              setTerm(e.target.value);
+              setOpen(true);
+            }}
+            onFocus={() => setOpen(true)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (hits[0]) add(hits[0]);
+              }
+              if (e.key === "Escape") setOpen(false);
+            }}
+            placeholder="Type SKU or product name, e.g. TS 5118 or socket"
+            aria-label="Search products"
+            aria-expanded={open}
+            role="combobox"
+            autoFocus
+            className={`${INPUT} pl-9 pr-24`}
+          />
+          {searching && (
+            <span className="absolute right-3 top-[19px] -translate-y-1/2 text-[11.5px] text-[var(--ink-faint)]">
+              Searching…
+            </span>
+          )}
 
-        {hits.length > 0 && (
-          <ul className="border border-neutral-border rounded divide-y divide-neutral-border max-h-64 overflow-y-auto">
-            {hits.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                <span className="font-mono text-xs text-charcoal-light w-28 shrink-0">{p.sku}</span>
-                <span className="flex-1">{p.name}</span>
-                <span className="tabular-nums text-charcoal-light">
-                  {p.retail_price ? money(p.retail_price) : "no price"}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => add(p)}
-                  className={`text-xs rounded px-2.5 py-1 font-semibold ${
-                    selected.has(p.id)
-                      ? "border border-green-200 text-green-700 bg-green-50"
-                      : "bg-tronic-red text-white hover:bg-tronic-red-dark"
-                  }`}
-                >
-                  {selected.has(p.id) ? "Added +1" : "Add"}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+          {open && term.trim().length >= 2 && !searching && (
+            <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-neutral-border rounded-lg shadow-lg overflow-hidden">
+              {hits.length === 0 ? (
+                <p className="px-4 py-3 text-sm text-charcoal-light">
+                  {note ?? `No product matches “${term.trim()}”.`}
+                </p>
+              ) : (
+                <ul className="max-h-80 overflow-y-auto divide-y divide-neutral-border" role="listbox">
+                  {hits.map((p) => {
+                    const inList = lines.find((l) => l.id === p.id);
+                    return (
+                      <li
+                        key={p.id}
+                        className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-neutral-bg"
+                      >
+                        <span className="font-mono text-xs text-charcoal-light w-28 shrink-0">
+                          {p.sku}
+                        </span>
+                        <span className="flex-1 min-w-0 truncate">{p.name}</span>
+                        <span className="tabular-nums text-charcoal-light shrink-0">
+                          {p.retail_price ? money(p.retail_price) : "no price"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => add(p)}
+                          className={`shrink-0 w-20 text-xs rounded px-2.5 py-1.5 font-semibold ${
+                            inList
+                              ? "border border-green-200 text-green-700 bg-green-50 hover:bg-green-100"
+                              : "bg-tronic-red text-white hover:bg-tronic-red-dark"
+                          }`}
+                        >
+                          {inList ? `Added ×${inList.quantity}` : "Add"}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
 
         {lines.length > 0 ? (
           <table className="w-full text-sm">
